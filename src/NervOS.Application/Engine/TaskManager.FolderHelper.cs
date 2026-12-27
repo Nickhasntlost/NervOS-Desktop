@@ -18,7 +18,8 @@ internal sealed partial class TaskManager
         remove { lock (state.Gate) folderRunChanged -= value; }
     }
 
-    public Task<Reply> StartAsync(string selectedFolder, string goal, Destination model, bool approved)
+    public Task<Reply> StartAsync(string selectedFolder, string goal, Destination model, bool approved,
+        IReadOnlyList<FolderHelperExchange>? history = null)
     {
         lock (state.Gate)
         {
@@ -51,7 +52,10 @@ internal sealed partial class TaskManager
             }
             catch (ArgumentException) { return Task.FromResult(new Reply(Failure.Limit)); }
             state.Pending = null;
-            var submission = new FolderHelperSubmission(selectedFolder, goal);
+            var copiedHistory = history?
+                .Where(item => !string.IsNullOrWhiteSpace(item.Question) && !string.IsNullOrWhiteSpace(item.Answer))
+                .ToArray() ?? [];
+            var submission = new FolderHelperSubmission(selectedFolder, goal, copiedHistory);
             var completion = Admit(review, goal, true, null, out var admitted, submission);
             if (admitted == null) return completion;
             activeFolderHelper = queue.Single(w => w.Id == admitted);

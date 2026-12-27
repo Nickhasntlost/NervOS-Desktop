@@ -1,6 +1,6 @@
 # NervOS Desktop | Verified state
 
-**Folder Helper implemented on `feat/folder-helper` (Numes option on `feat/folder-helper-numes`).** One explicitly approved run can use a verified local Ollama model or connected Numes (`deepseek/deepseek-v4.1-flash:free` with `data_collection: "deny"`, blocked in local-only mode) to list/read `.txt` and `.md` files under one selected folder and finish. The loop is capped, cancellable and memory-only; task history retains only safe metadata and usage. Live Ollama and live Numes interoperability remain unverified.
+**Folder Helper chat implemented on `feat/folder-helper-chat` (Numes on `feat/folder-helper-numes`, baseline on `feat/folder-helper`).** Accessible from Home, My Agents, and Tools. Supports memory-only multi-turn chat with per-`(folder, model)` approval disclosing follow-up resending, oldest-first history trimming within limits, **New chat**, reset on folder/model change, approval revocation on local-only or Numes disconnect, and `Enter` / `Shift+Enter`. Verified with fake models/servers; live Ollama and live Numes interoperability remain unverified.
 
 **E10 Plugins and native Gmail implemented in source.** [Setup and use](plugins.md) · [Verification](#e10-plugins). Google Desktop registration required. Live Google access unverified.
 

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using NervOS.Application.Ports;
 using NervOS.Core.Settings;
@@ -222,16 +223,41 @@ public partial class MainWindow : Window
         DereferenceLinks = false,
         AddToRecent = false
     };
-    private bool folderHelperFromTools;
+    private string folderHelperOrigin = "Tools";
     private void OpenFolderHelper(object sender, RoutedEventArgs e)
     {
-        folderHelperFromTools = MyAgents.IsSelected && ToolPanel.IsVisible;
+        folderHelperOrigin = "Tools";
+        FolderHelperBackButton.Content = "← Back to tools";
         SwitchPanel(FolderHelperPanel);
     }
-    private void BackFromFolderHelper(object sender, RoutedEventArgs e) => SwitchPanel(folderHelperFromTools ? ToolPanel : DirectoryPanel);
+    private void OpenFolderHelperFromHome(object sender, RoutedEventArgs e)
+    {
+        folderHelperOrigin = "Home";
+        FolderHelperBackButton.Content = "← Back to Home";
+        SwitchPanel(FolderHelperPanel);
+    }
+    private void OpenFolderHelperFromAgents(object sender, RoutedEventArgs e)
+    {
+        folderHelperOrigin = "Agents";
+        FolderHelperBackButton.Content = "← Back to My Agents";
+        SwitchPanel(FolderHelperPanel);
+    }
+    private void BackFromFolderHelper(object sender, RoutedEventArgs e)
+    {
+        if (folderHelperOrigin == "Home") { Home.IsSelected = true; return; }
+        SwitchPanel(folderHelperOrigin == "Tools" ? ToolPanel : DirectoryPanel);
+    }
     private async void CheckFolderHelperModels(object sender, RoutedEventArgs e) => await Writing.RefreshFolderHelperModelsAsync();
     private async void StartFolderHelper(object sender, RoutedEventArgs e) => await Writing.StartFolderHelperAsync();
+    private async void FolderHelperInputKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
+        if (Keyboard.Modifiers != ModifierKeys.None) return;
+        e.Handled = true;
+        if (Writing.FolderHelperCanStart) await Writing.StartFolderHelperAsync();
+    }
     private void CancelFolderHelper(object sender, RoutedEventArgs e) => Writing.CancelFolderHelper();
+    private void NewFolderHelperChat(object sender, RoutedEventArgs e) => Writing.NewFolderHelperChat();
     private void DismissFolderHelper(object sender, RoutedEventArgs e) => Writing.DismissFolderHelper();
     private void FolderHelperAsk(object sender, RoutedEventArgs e) => Writing.SetFolderHelperPermission(Core.Agents.ToolPermission.Ask);
     private void FolderHelperAllow(object sender, RoutedEventArgs e) => Writing.SetFolderHelperPermission(Core.Agents.ToolPermission.Allowed);

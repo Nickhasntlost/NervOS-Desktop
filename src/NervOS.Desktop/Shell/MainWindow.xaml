@@ -148,7 +148,7 @@
                     <StackPanel>
                         <TextBlock Style="{StaticResource Title}" Text="Overview" Margin="0,0,0,2" />
                         <Button Content="AI Agent Task Manager →" Click="OpenManager" Style="{StaticResource LinkButton}" />
-                        <Button Content="Folder Helper →" Click="OpenFolderHelper" Style="{StaticResource LinkButton}" />
+                        <Button Content="Folder Helper chat →" Click="OpenFolderHelperFromHome" Style="{StaticResource LinkButton}" />
                         <TextBlock Text="{Binding Writing.HomeGuidance}" Visibility="{Binding Writing.Returning, Converter={StaticResource Show}}" />
                     </StackPanel>
                 </DockPanel>
@@ -726,6 +726,19 @@
                     </WrapPanel>
                     <TextBlock x:Name="PackageError" Text="{Binding PackageMessage}" Style="{StaticResource Optional}" AutomationProperties.LiveSetting="Polite" Margin="0,0,0,8" />
                     <Button Content="{Binding RunLink}" Click="ShowSteps" Style="{StaticResource LinkButton}" Visibility="{Binding HasRun, Converter={StaticResource Show}}" Margin="0,0,0,10" />
+                    <Border x:Name="FolderHelperCard" Style="{StaticResource Card}" Margin="0,0,0,16">
+                        <DockPanel>
+                            <Button x:Name="OpenFolderHelperChat" Content="Open chat" Style="{StaticResource Compact}" Click="OpenFolderHelperFromAgents" DockPanel.Dock="Right" VerticalAlignment="Center" />
+                            <Border Style="{StaticResource Tile}" VerticalAlignment="Top">
+                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE8F2;" />
+                            </Border>
+                            <StackPanel Margin="0,0,12,0">
+                                <TextBlock Style="{StaticResource Strong}" Text="Folder Helper" FontSize="16" />
+                                <TextBlock Text="Chat read-only with .txt and .md files in one folder using Ollama or Numes." TextWrapping="Wrap" />
+                                <TextBlock Text="Built-in   ·   Memory-only   ·   Read-only" Margin="0,4,0,0" FontSize="13" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
                     <Border x:Name="OrganizerCard" MouseRightButtonUp="AgentContext" PreviewKeyDown="RowKeys" Style="{StaticResource Card}" Margin="0,0,0,16">
                         <DockPanel>
                             <Button x:Name="OrganizerProfile" DockPanel.Dock="Right" Content="Manage" Click="OpenProfile" Style="{StaticResource Compact}" />
@@ -1010,10 +1023,13 @@
                     </Border>
                 </StackPanel>
                 <StackPanel x:Name="FolderHelperPanel" Visibility="Collapsed">
-                    <Button Content="← Back to tools" Click="BackFromFolderHelper" Style="{StaticResource LinkButton}" />
+                    <DockPanel>
+                        <Button x:Name="NewFolderHelperChatButton" Content="New chat" Click="NewFolderHelperChat" Style="{StaticResource Compact}" DockPanel.Dock="Right" VerticalAlignment="Center" IsEnabled="{Binding FolderHelperEditable}" />
+                        <Button x:Name="FolderHelperBackButton" Content="← Back" Click="BackFromFolderHelper" Style="{StaticResource LinkButton}" />
+                    </DockPanel>
                     <TextBlock Text="Folder Helper" Style="{StaticResource Title}" />
-                    <TextBlock Text="An approved Ollama local model or connected Numes cloud model can list and read .txt and .md files in one folder. It cannot write files or use other tools." Margin="0,0,0,8" TextWrapping="Wrap" />
-                    <TextBlock Text="Your goal, selected folder contents, and step details stay in memory for this session only. Task history stores safe status metadata, not the goal, paths, file contents, or final answer." TextWrapping="Wrap" Margin="0,0,0,14" />
+                    <TextBlock Text="Pick one folder once, then ask questions one after another using an approved Ollama local model or connected Numes cloud model. Read-only for .txt and .md files." Margin="0,0,0,6" TextWrapping="Wrap" />
+                    <TextBlock Text="This chat, earlier messages, file contents, and steps stay in memory only until you start a new chat or exit. Task history stores safe status metadata only." TextWrapping="Wrap" Margin="0,0,0,14" />
                     <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                         <StackPanel>
                             <TextBlock Text="Model" Style="{StaticResource Heading}" />
@@ -1023,47 +1039,68 @@
                             </WrapPanel>
                             <Button Content="Configure Numes API key in Settings →" Click="CloudSetup" Style="{StaticResource LinkButton}" Margin="0,0,0,4" />
                             <TextBlock Text="{Binding FolderHelperModelGuidance}" TextWrapping="Wrap" Margin="0,0,0,10" AutomationProperties.LiveSetting="Polite" />
-                            <TextBlock Text="{Binding FolderHelperPermissionSummary}" Style="{StaticResource Strong}" />
-                            <WrapPanel Margin="0,6,0,10">
-                                <Button Content="Ask every run" Click="FolderHelperAsk" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperEditable}" />
-                                <Button Content="Allow read actions this session" Click="FolderHelperAllow" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperEditable}" />
-                                <Button Content="Deny read actions" Click="FolderHelperDeny" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperEditable}" />
-                            </WrapPanel>
                             <TextBlock Text="Selected folder" Style="{StaticResource Heading}" />
                             <WrapPanel Margin="0,6,0,10">
                                 <Button Content="Choose folder…" Click="ChooseFolderForHelper" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperEditable}" />
                                 <TextBlock Text="{Binding FolderHelperFolderLabel}" VerticalAlignment="Center" Margin="8,0" AutomationProperties.LiveSetting="Polite" />
                             </WrapPanel>
-                            <TextBlock Text="Goal · kept in memory only" Style="{StaticResource Heading}" />
-                            <TextBox Text="{Binding FolderHelperGoal, UpdateSourceTrigger=PropertyChanged}" MaxLength="2000" MinHeight="72" TextWrapping="Wrap" AcceptsReturn="True" AutomationProperties.Name="Folder Helper goal" IsEnabled="{Binding FolderHelperEditable}" />
-                            <TextBlock Text="One approved run can make at most 10 model calls, read at most 64 KiB total, and runs for no more than 3 minutes. Each call is subject to the daily call limit. Large or skipped content is reported." TextWrapping="Wrap" Margin="0,8,0,4" />
-                            <CheckBox IsChecked="{Binding FolderHelperConsent, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding FolderHelperEditable}" AutomationProperties.Name="Approve Folder Helper run" Margin="0,6,0,8">
-                                <TextBlock Text="{Binding FolderHelperConsentLabel}" TextWrapping="Wrap" />
-                            </CheckBox>
-                            <WrapPanel>
-                                <Button x:Name="StartFolderHelperButton" Content="Approve and run" Click="StartFolderHelper" Style="{StaticResource Primary}" IsEnabled="{Binding FolderHelperCanStart}" />
-                                <Button x:Name="CancelFolderHelperButton" Content="Cancel run" Click="CancelFolderHelper" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperActive}" />
-                                <Button Content="Clear run details" Click="DismissFolderHelper" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperEditable}" />
+                            <TextBlock Text="Changing the folder or model starts a new chat and clears approval." TextWrapping="Wrap" Margin="0,0,0,8" />
+                            <TextBlock Text="{Binding FolderHelperPermissionSummary}" Style="{StaticResource Strong}" />
+                            <WrapPanel Margin="0,6,0,0">
+                                <Button Content="Ask every run" Click="FolderHelperAsk" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperEditable}" />
+                                <Button Content="Allow read actions this session" Click="FolderHelperAllow" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperEditable}" />
+                                <Button Content="Deny read actions" Click="FolderHelperDeny" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperEditable}" />
                             </WrapPanel>
-                            <TextBlock Text="{Binding FolderHelperState.Status}" Style="{StaticResource Strong}" AutomationProperties.LiveSetting="Polite" Margin="0,10,0,2" />
-                            <TextBlock Text="{Binding FolderHelperMessage}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                         </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource Card}" Visibility="{Binding HasFolderHelperSteps,Converter={StaticResource Show}}">
-                        <StackPanel>
-                            <TextBlock Text="Run steps · shown from memory" Style="{StaticResource Heading}" />
-                            <ItemsControl ItemsSource="{Binding FolderHelperSteps}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Margin="0,8,0,0">
-                                            <TextBlock Style="{StaticResource Strong}"><Run Text="Step " /><Run Text="{Binding Number}" /><Run Text=" · " /><Run Text="{Binding Action}" /></TextBlock>
-                                            <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding FolderHelperTurns}" Visibility="{Binding HasFolderHelperTurns,Converter={StaticResource Show}}" Margin="0,0,0,12">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <TextBlock Text="{Binding Status}" Style="{StaticResource Body}" DockPanel.Dock="Right" VerticalAlignment="Center" />
+                                            <TextBlock Text="You" Style="{StaticResource Strong}" />
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding Question}" TextWrapping="Wrap" Margin="0,4,0,10" />
+                                        <StackPanel Visibility="{Binding HasSteps,Converter={StaticResource Show}}" Margin="0,0,0,10">
+                                            <TextBlock Text="Steps · shown from memory" Style="{StaticResource Strong}" />
+                                            <ItemsControl ItemsSource="{Binding Steps}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Margin="0,6,0,0">
+                                                            <TextBlock Style="{StaticResource Strong}"><Run Text="Step " /><Run Text="{Binding Number}" /><Run Text=" · " /><Run Text="{Binding Action}" /></TextBlock>
+                                                            <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
                                         </StackPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock Text="Final answer" Style="{StaticResource Heading}" Margin="0,12,0,4" Visibility="{Binding HasFolderHelperAnswer,Converter={StaticResource Show}}" />
-                            <TextBox Text="{Binding FolderHelperState.FinalAnswer, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MinHeight="60" AutomationProperties.Name="Folder Helper final answer" Visibility="{Binding HasFolderHelperAnswer,Converter={StaticResource Show}}" />
+                                        <StackPanel Visibility="{Binding HasAnswer,Converter={StaticResource Show}}">
+                                            <TextBlock Text="Folder Helper" Style="{StaticResource Strong}" Margin="0,0,0,4" />
+                                            <TextBox Text="{Binding FinalAnswer, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MinHeight="48" AutomationProperties.Name="Folder Helper answer" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Visibility="{Binding ShowMessage,Converter={StaticResource Show}}" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Ask a question · Enter to send, Shift+Enter for new line" Style="{StaticResource Heading}" />
+                            <TextBox x:Name="FolderHelperInput" Text="{Binding FolderHelperGoal, UpdateSourceTrigger=PropertyChanged}" MaxLength="2000" MinHeight="72" TextWrapping="Wrap" AcceptsReturn="True" PreviewKeyDown="FolderHelperInputKeyDown" AutomationProperties.Name="Folder Helper question" IsEnabled="{Binding FolderHelperEditable}" Margin="0,6,0,6" />
+                            <TextBlock Text="Each question runs up to 10 model calls, reads up to 64 KiB total, and runs for up to 3 minutes. Earlier messages fit within the size limit; trimmed history is reported." TextWrapping="Wrap" Margin="0,0,0,6" />
+                            <CheckBox IsChecked="{Binding FolderHelperConsent, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding FolderHelperEditable}" Visibility="{Binding FolderHelperNeedsApproval,Converter={StaticResource Show}}" AutomationProperties.Name="Approve Folder Helper chat" Margin="0,4,0,8">
+                                <TextBlock Text="{Binding FolderHelperConsentLabel}" TextWrapping="Wrap" />
+                            </CheckBox>
+                            <TextBlock Text="{Binding FolderHelperApprovalStatus}" Style="{StaticResource Strong}" Visibility="{Binding FolderHelperApprovedForChat,Converter={StaticResource Show}}" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite" />
+                            <WrapPanel>
+                                <Button x:Name="StartFolderHelperButton" Content="Send" Click="StartFolderHelper" Style="{StaticResource Primary}" IsEnabled="{Binding FolderHelperCanStart}" />
+                                <Button x:Name="CancelFolderHelperButton" Content="Cancel run" Click="CancelFolderHelper" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperActive}" />
+                                <Button Content="New chat" Click="NewFolderHelperChat" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperEditable}" />
+                            </WrapPanel>
+                            <TextBlock Text="{Binding FolderHelperMessage}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                 </StackPanel>

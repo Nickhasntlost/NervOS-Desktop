@@ -6,15 +6,30 @@ using NervOS.Core.Writing;
 
 namespace NervOS.Desktop.Shell;
 
+public sealed record FolderHelperTurn(Guid? TaskId, string Question, bool Active, string Status,
+    string Message, string? FinalAnswer, IReadOnlyList<FolderHelperStep> Steps)
+{
+    public bool HasSteps => Steps.Count > 0;
+    public bool HasAnswer => !string.IsNullOrEmpty(FinalAnswer);
+    public bool ShowMessage => !HasAnswer && !string.IsNullOrEmpty(Message);
+}
+
 public sealed partial class WritingViewModel
 {
     private string folderHelperPath = "";
     private string folderHelperGoal = "";
     private Destination? folderHelperModel;
     private bool folderHelperConsent;
+    private string folderHelperApprovedFolder = "";
+    private Destination? folderHelperApprovedModel;
+    private Connection? folderHelperApprovedNumesConnection;
     private string folderHelperMessage = "";
+    private readonly List<FolderHelperTurn> folderHelperTurns = [];
+    private Guid? activeFolderTurnId;
 
     public FolderHelperSnapshot FolderHelperState { get; set; } = new(null, false, "No Folder Helper run", "", null, Array.Empty<FolderHelperStep>());
+    public IReadOnlyList<FolderHelperTurn> FolderHelperTurns => folderHelperTurns.ToArray();
+    public bool HasFolderHelperTurns => folderHelperTurns.Count > 0;
     public IReadOnlyList<Destination> FolderHelperModels =>
         !session.Models.LocalOnly && session.Models.Connected &&
         session.Models.Connection?.Target is { Provider: Provider.Numes } numes && session.Models.CanUse(numes)
@@ -22,30 +37,83 @@ public sealed partial class WritingViewModel
             : session.Models.LocalModels;
     public bool FolderHelperSelectedIsNumes => FolderHelperModel?.Provider == Provider.Numes;
     public string FolderHelperConsentLabel => FolderHelperSelectedIsNumes
-        ? $"I approve this Folder Helper run. My goal and the contents of the files read will be sent to Numes and the model's provider ({FolderHelperModel!.Model}) with data_collection: \"deny\"."
-        : "I approve this local Folder Helper run, including the goal and read-only access to the selected folder.";
+        ? $"I approve this Folder Helper chat for the selected folder and {FolderHelperModel!.Model}. Earlier messages and the files read are sent again with follow-up questions to Numes and the model's provider with data_collection: \"deny\"."
+        : "I approve this local Folder Helper chat for the selected folder. Earlier messages and the files read are sent again with follow-up questions to this local Ollama model.";
     public string FolderHelperModelGuidance => session.Models.LocalOnly
         ? "Local-only mode is on. Numes cloud requests are blocked; choose a verified local Ollama model."
         : session.Models.Connected && session.Models.Connection?.Target.Provider == Provider.Numes
-            ? "Numes is connected. Your goal and the files read are sent to Numes and the model's provider with data_collection: \"deny\"."
+            ? "Numes is connected. Your questions, earlier messages, and the files read are sent to Numes and the model's provider with data_collection: \"deny\"."
             : "Add your Numes API key in Settings → Cloud connection to use deepseek/deepseek-v4.1-flash:free, or check local Ollama models.";
     public IReadOnlyList<FolderHelperStep> FolderHelperSteps => FolderHelperState.Steps;
     public bool HasFolderHelperSteps => FolderHelperState.Steps.Count > 0;
     public bool HasFolderHelperAnswer => !string.IsNullOrEmpty(FolderHelperState.FinalAnswer);
+
+    public bool FolderHelperApprovedForChat
+    {
+        get
+        {
+            SyncFolderHelperApproval();
+            return folderHelperConsent &&
+                !string.IsNullOrWhiteSpace(folderHelperPath) &&
+                string.Equals(folderHelperApprovedFolder, folderHelperPath, StringComparison.OrdinalIgnoreCase) &&
+                folderHelperModel != null &&
+                folderHelperApprovedModel == folderHelperModel;
+        }
+    }
+    public bool FolderHelperNeedsApproval => !FolderHelperApprovedForChat;
+    public string FolderHelperApprovalStatus => FolderHelperApprovedForChat
+        ? $"Approved for this chat · {FolderHelperFolderLabel} · {folderHelperModel}"
+        : "Approval required before sending.";
+
     public Destination? FolderHelperModel
     {
         get => folderHelperModel;
-        set { if (value != null && value != folderHelperModel) { folderHelperModel = value; folderHelperConsent = false; Refresh(); } }
+        set
+        {
+            if (value == null || value == folderHelperModel || !FolderHelperEditable) return;
+            ResetFolderHelperChat();
+            folderHelperModel = value;
+            Refresh();
+        }
     }
     public string FolderHelperGoal
     {
         get => folderHelperGoal;
-        set { if (value != folderHelperGoal) { folderHelperGoal = value; folderHelperConsent = false; Refresh(); } }
+        set
+        {
+            if (folderHelperGoal == value) return;
+            folderHelperGoal = value;
+            Refresh();
+        }
     }
     public bool FolderHelperConsent
     {
-        get => folderHelperConsent;
-        set { folderHelperConsent = value; Refresh(); }
+        get => FolderHelperApprovedForChat;
+        set
+        {
+            if (value && folderHelperModel != null && !string.IsNullOrWhiteSpace(folderHelperPath))
+            {
+                if (folderHelperModel.Provider == Provider.Numes &&
+                    (session.Models.LocalOnly || !session.Models.Connected || session.Models.Connection?.Target != folderHelperModel))
+                {
+                    ClearFolderHelperApproval();
+                }
+                else
+                {
+                    folderHelperConsent = true;
+                    folderHelperApprovedFolder = folderHelperPath;
+                    folderHelperApprovedModel = folderHelperModel;
+                    folderHelperApprovedNumesConnection = folderHelperModel.Provider == Provider.Numes
+                        ? session.Models.Connection
+                        : null;
+                }
+            }
+            else
+            {
+                ClearFolderHelperApproval();
+            }
+            Refresh();
+        }
     }
     public string FolderHelperMessage
     {
@@ -55,19 +123,58 @@ public sealed partial class WritingViewModel
     public string FolderHelperFolderLabel => string.IsNullOrEmpty(folderHelperPath) ? "No folder selected" : Path.GetFileName(folderHelperPath.TrimEnd(Path.DirectorySeparatorChar));
     public bool FolderHelperActive => FolderHelperState.Active;
     public bool FolderHelperEditable => !Busy && !FolderHelperActive;
-    public bool FolderHelperCanStart => FolderHelperEditable && folderHelperConsent &&
-        !string.IsNullOrWhiteSpace(folderHelperPath) && FolderHelperProtocol.IsValidGoal(folderHelperGoal) &&
-        folderHelperModel != null && (folderHelperModel.Local || folderHelperModel.Provider == Provider.Numes && !session.Models.LocalOnly) &&
-        session.Models.CanUse(folderHelperModel);
+    public bool FolderHelperCanStart
+    {
+        get
+        {
+            SyncFolderHelperApproval();
+            return FolderHelperEditable && FolderHelperApprovedForChat &&
+                !string.IsNullOrWhiteSpace(folderHelperPath) && FolderHelperProtocol.IsValidGoal(folderHelperGoal) &&
+                folderHelperModel != null &&
+                (folderHelperModel.Local || folderHelperModel.Provider == Provider.Numes && !session.Models.LocalOnly) &&
+                session.Models.CanUse(folderHelperModel);
+        }
+    }
     public string FolderHelperPermissionSummary =>
         $"List files: {session.Tools.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderList)} · Read files: {session.Tools.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderRead)}";
+
+    private void ClearFolderHelperApproval()
+    {
+        folderHelperConsent = false;
+        folderHelperApprovedFolder = "";
+        folderHelperApprovedModel = null;
+        folderHelperApprovedNumesConnection = null;
+    }
+
+    private void SyncFolderHelperApproval()
+    {
+        if (folderHelperApprovedNumesConnection != null &&
+            (session.Models.LocalOnly || !session.Models.Connected ||
+             session.Models.Connection != folderHelperApprovedNumesConnection))
+        {
+            ClearFolderHelperApproval();
+        }
+    }
+
+    private void ResetFolderHelperChat()
+    {
+        folderHelperGoal = "";
+        ClearFolderHelperApproval();
+        folderHelperTurns.Clear();
+        activeFolderTurnId = null;
+        FolderHelperMessage = "";
+        session.FolderHelper.DismissRun();
+        FolderHelperState = session.FolderHelper.Snapshot;
+    }
 
     public void ChooseFolderForHelper(string path)
     {
         if (!FolderHelperEditable || string.IsNullOrWhiteSpace(path)) return;
-        folderHelperPath = path;
-        folderHelperConsent = false;
-        FolderHelperMessage = "";
+        if (!string.Equals(path, folderHelperPath, StringComparison.OrdinalIgnoreCase))
+        {
+            ResetFolderHelperChat();
+            folderHelperPath = path;
+        }
         Refresh();
     }
 
@@ -86,25 +193,57 @@ public sealed partial class WritingViewModel
         FolderHelperMessage = "Checking local Ollama models…";
         Refresh();
         await DiscoverAsync();
-        folderHelperModel = FolderHelperModels.FirstOrDefault(m => m == folderHelperModel) ?? FolderHelperModels.FirstOrDefault();
+        var next = FolderHelperModels.FirstOrDefault(m => m == folderHelperModel) ?? FolderHelperModels.FirstOrDefault();
+        if (next != folderHelperModel)
+        {
+            ResetFolderHelperChat();
+            folderHelperModel = next;
+        }
         FolderHelperMessage = FolderHelperModels.Count == 0
             ? "No verified local Ollama models or connected Numes model are available."
             : "Models checked.";
         Refresh();
     }
 
+    public void ApplyFolderHelperSnapshot(FolderHelperSnapshot snapshot)
+    {
+        FolderHelperState = snapshot;
+        if (snapshot.TaskId != null && activeFolderTurnId == snapshot.TaskId)
+        {
+            var index = folderHelperTurns.FindIndex(t => t.TaskId == snapshot.TaskId);
+            if (index >= 0)
+            {
+                folderHelperTurns[index] = folderHelperTurns[index] with
+                {
+                    Active = snapshot.Active,
+                    Status = snapshot.Status,
+                    Message = snapshot.Message,
+                    FinalAnswer = snapshot.FinalAnswer,
+                    Steps = snapshot.Steps
+                };
+            }
+            if (!snapshot.Active) activeFolderTurnId = null;
+        }
+        Refresh();
+    }
+
     public async Task StartFolderHelperAsync()
     {
+        SyncFolderHelperApproval();
         if (!FolderHelperCanStart || folderHelperModel == null) return;
         var folder = folderHelperPath;
         var goal = folderHelperGoal;
         var model = folderHelperModel;
+        var history = folderHelperTurns
+            .Where(t => !string.IsNullOrWhiteSpace(t.FinalAnswer))
+            .Select(t => new FolderHelperExchange(t.Question, t.FinalAnswer!))
+            .ToArray();
         Busy = true;
-        FolderHelperMessage = "Submitting the approved run to the local queue…";
+        FolderHelperMessage = "Submitting your question to the queue…";
         Refresh();
         try
         {
-            var admission = await Task.Run(() => new { Completion = session.FolderHelper.StartAsync(folder, goal, model, approved: true) });
+            var admission = await Task.Run(() => new { Completion = session.FolderHelper.StartAsync(folder, goal, model, approved: true, history) });
             var admitted = !(admission.Completion.IsCompletedSuccessfully && admission.Completion.Result.TaskId == null);
             if (!admitted)
             {
@@ -113,11 +252,17 @@ public sealed partial class WritingViewModel
             }
             else
             {
-                FolderHelperState = session.FolderHelper.Snapshot;
+                var snapshot = session.FolderHelper.Snapshot;
+                var taskId = snapshot.TaskId ?? (admission.Completion.IsCompletedSuccessfully ? admission.Completion.Result.TaskId : null);
+                var existing = taskId == null ? -1 : folderHelperTurns.FindIndex(t => t.TaskId == taskId);
+                var turn = new FolderHelperTurn(taskId, goal, snapshot.Active, snapshot.Status,
+                    snapshot.Message, snapshot.FinalAnswer, snapshot.Steps);
+                if (existing >= 0) folderHelperTurns[existing] = turn;
+                else folderHelperTurns.Add(turn);
+                activeFolderTurnId = snapshot.Active ? taskId : null;
+                FolderHelperState = snapshot;
                 FolderHelperMessage = "";
-                folderHelperPath = "";
                 folderHelperGoal = "";
-                folderHelperConsent = false;
             }
         }
         catch (StorageException) { FolderHelperMessage = Explain(Failure.Storage); }
@@ -130,13 +275,12 @@ public sealed partial class WritingViewModel
 
     public void CancelFolderHelper() => session.FolderHelper.CancelRun();
 
-    public void DismissFolderHelper()
+    public void NewFolderHelperChat()
     {
-        session.FolderHelper.DismissRun();
-        folderHelperPath = "";
-        folderHelperGoal = "";
-        folderHelperConsent = false;
-        FolderHelperMessage = "";
+        if (!FolderHelperEditable) return;
+        ResetFolderHelperChat();
         Refresh();
     }
+
+    public void DismissFolderHelper() => NewFolderHelperChat();
 }

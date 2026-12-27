@@ -102,6 +102,7 @@ public sealed partial class WritingViewModel(IAgentEngine session, ISignIn? sign
 
     private void Refresh()
     {
+        SyncFolderHelperApproval();
         SyncRun();
         SyncExternal();
         PropertyChanged?.Invoke(this, new(null));
@@ -117,11 +118,7 @@ public sealed partial class WritingViewModel(IAgentEngine session, ISignIn? sign
             Detach();
             queueChanged = _ => ui.Post(async _ => { if (queueChanged != null) await Reload(); }, null);
             session.Tasks.Changed += queueChanged;
-            folderHelperChanged = snapshot => ui.Post(_ =>
-            {
-                FolderHelperState = snapshot;
-                Refresh();
-            }, null);
+            folderHelperChanged = snapshot => ui.Post(_ => ApplyFolderHelperSnapshot(snapshot), null);
             session.FolderHelper.RunChanged += folderHelperChanged;
             FolderHelperState = session.FolderHelper.Snapshot;
         }
