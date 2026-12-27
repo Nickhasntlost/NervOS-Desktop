@@ -51,7 +51,7 @@ public partial class App : System.Windows.Application
                 Environment.GetFolderPath(Environment.SpecialFolder.Startup), Environment.ProcessPath!);
             var writing = new WritingViewModel(new AgentEngine(new WritingStore(root),
                 new WindowsCredentials(root), cloud, ollama, documents, organizer: documents, mcp: mcp, onBattery: () => WindowsMonitor.OnBattery() == true,
-                gaming: WindowsMonitor.FullScreenGame, companion: new CompanionClient(), gmail: gmail), startup, isolated ? null : new LocalRegistrations(), documents);
+                gaming: WindowsMonitor.FullScreenGame, companion: new CompanionClient(), gmail: gmail, folderFiles: documents), startup, isolated ? null : new LocalRegistrations(), documents);
             await writing.InitializeAsync();
             var window = new MainWindow(new ShellViewModel(appearance, theme, writing), new WindowsMonitor());
             MainWindow = window;

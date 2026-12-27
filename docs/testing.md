@@ -256,3 +256,20 @@ Use isolated roots and synthetic OAuth and Gmail responses. See GmailTests and P
 - E10-03. Require explicit consent and a valid owner. Interrupt delayed sign-in and searches with privacy changes, suspend, external denial and disconnect. Reject late results.
 - E10-04. Exercise the WPF directory, filters, agent and query changes, preview, existing draft protection and exactly one approved fake model invocation. Inspect light, compact dark and contrast screenshots.
 - E10-05. Repeat keyboard navigation, accessibility, Release, format, full regressions and SDK checks. Live Google sign-in, third-party verification, physical assistive technology and release qualification are separate checks.
+
+## Folder Helper
+
+Run the focused test group with a fake local model and an isolated temporary profile:
+
+~~~powershell
+dotnet test tests/NervOS.IntegrationTests -c Release --no-restore --filter FullyQualifiedName~FolderHelperTests
+~~~
+
+- Verify path traversal is rejected and only `.txt`/`.md` entries are listed. The adapter also rejects reparse points and hard-link aliases; exercise an external link on a Windows profile that permits creating one.
+- Verify strict action parsing stops unsupported responses and exposes a bounded diagnostic without executing it.
+- Verify exactly ten model calls maximum, per-turn usage and daily call-limit enforcement, context clipping notice, and local-only routing with zero cloud checks/submissions.
+- Block a fake model call, cancel it through the UI manager and verify the active run slot becomes available again. Verify there is only one active/queued Folder Helper run.
+- Check that step file details and the final answer are visible only through the in-memory run snapshot, task history contains only safe metadata, and no Result is saved.
+- Exercise the WPF picker, approval checkbox, live step list and Cancel button with the normal interactive Windows session. Real Ollama interoperability and user-selected folders are separate manual checks; tests do not require Ollama.
+
+Then run the complete Release build and test suite. No real provider, user folder, or personal file content is used by automated tests.

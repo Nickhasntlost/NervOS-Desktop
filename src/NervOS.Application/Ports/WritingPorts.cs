@@ -36,7 +36,7 @@ public sealed record Entry(Guid Id, Destination Target, DateTime UpdatedUtc, Sta
 {
     public bool Active => Stage is Stage.Queued or Stage.Running or Stage.Cancelling;
     public bool Connected => ExternalId != null;
-    public bool CanRepeat => Finished && !Connected;
+    public bool CanRepeat => Finished && !Connected && BuiltInKey != AgentKeys.FolderHelper;
     public bool AppCanCancel { get; init; }
     public bool AppCancelRequested { get; init; }
     public bool CanCancel => Connected ? AppCanCancel : Stage is Stage.Queued or Stage.Running;
@@ -53,6 +53,7 @@ public sealed record Entry(Guid Id, Destination Target, DateTime UpdatedUtc, Sta
     public string OpenLabel => IsRewrite ? "Open rewrite" : "Open result";
     public string Status => AppCancelRequested ? "Waiting for the app to confirm cancellation." : Connected && Stage == Stage.Interrupted ?
         "Outcome unknown · Check the other app before sending another task." :
+        BuiltInKey == AgentKeys.FolderHelper && Stage == Stage.Completed ? "Completed · run details were not saved" :
         Stage == Stage.Completed && !HasResult ? "Result deleted" :
         Stage == Stage.Queued && Hold != null ? $"Paused · {Hold}" :
         Stage == Stage.Queued ? $"Queued · position {Position}" :
@@ -76,13 +77,15 @@ public interface IWritingStore
     List<TaskEvent> Events(Guid id);
     Connection? Current();
     void SetConnection(Connection? connection);
-    void Begin(Guid id, Guid reviewId, Connection connection, AgentProfile? agent = null, Template template = Template.Writing, StepTag? step = null);
+    void Begin(Guid id, Guid reviewId, Connection connection, AgentProfile? agent = null, Template template = Template.Writing, StepTag? step = null,
+        string? historyAgent = null, string? historyKey = null);
     bool LocalOnly();
     void SetLocalOnly(bool enabled);
     List<AgentProfile> Profiles();
     void SaveProfile(AgentProfile profile);
     void RemoveProfile(Guid id, int version);
-    void Move(Guid id, Stage from, Stage to, Failure failure = Failure.None, string? result = null, string? sourceName = null, Usage? usage = null);
+    void Move(Guid id, Stage from, Stage to, Failure failure = Failure.None, string? result = null, string? sourceName = null, Usage? usage = null, bool saveResult = true);
+    void RecordUsage(Usage usage);
     List<Entry> History();
     string? Result(Guid id);
     void Delete(Guid id, bool includeHistory);

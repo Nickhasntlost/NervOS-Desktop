@@ -1,5 +1,7 @@
 # NervOS Desktop | Verified state
 
+**Folder Helper implementation in progress on `feat/folder-helper`.** One explicitly approved local Ollama run can list/read `.txt` and `.md` files under one selected folder and finish. The loop is capped, cancellable and memory-only; task history retains only safe metadata and usage.
+
 **E10 Plugins and native Gmail implemented in source.** [Setup and use](plugins.md) · [Verification](#e10-plugins). Google Desktop registration required. Live Google access unverified.
 
 **E9 remote text agents implemented in source.** [Connect a remote agent](remote-agents.md) or see [verification](#e9-remote-agents). No database migration. Installer unchanged.
@@ -195,6 +197,8 @@ artifacts/tools/dotnet-ef migrations has-pending-model-changes --project src/Ner
 dotnet format NervOS.Desktop.slnx --verify-no-changes --no-restore
 git diff --check
 artifacts/e5/venv/Scripts/ruff.exe check sdk/python/tests sdk/python/nervos_agent sdk/python/examples
+artifacts/e5/venv/Scripts/ruff.exe format --check sdk/python/tests sdk/python/nervos_agent sdk/python/examples
+artifacts/e5/venv/Scripts/python.exe -m pip check
 artifacts/e5/venv/Scripts/python.exe -I -m unittest discover -s sdk/python/tests -v 2>&1 | Tee-Object -FilePath artifacts/e5/python.txt
 artifacts/e5/venv/Scripts/python.exe -I sdk/python/tests/verify_examples.py | Tee-Object -FilePath artifacts/e5/adapters.txt
 artifacts/e5/venv/Scripts/ruff.exe format --check sdk/python/tests sdk/python/nervos_agent sdk/python/examples
@@ -586,7 +590,7 @@ Get-FileHash "$out/bin/NervOS.Desktop/release/NervOS.exe","$out/bin/NervOS.Deskt
 
 ## M5 evidence
 
-2026-12-19 14:11 +05:30 · Windows 11 x64 build 26300 · SDK 11.0.101 · local uncommitted Release build. SHA-256 for NervOS.dll `4D3C2A3B223AE02203E2B1D81C80FEE28C4FB400A2B4463AB27284DC53D3F3D5` and NervOS.Infrastructure.dll `DDCE4FC58824BF2E0E92C52A8BD5B517CB8F44E1992903E9A600BFE1449E9229`.
+2026-12-19 14:11 +05:30 · Windows 11 x64 build 26300 · SDK 11.0.101 · Desktop runtime 10.0.16 · EF Core SQLite and design tools 10.0.16. Local main had no commits. Release NervOS.dll SHA-256 `4D3C2A3B223AE02203E2B1D81C80FEE28C4FB400A2B4463AB27284DC53D3F3D5` and NervOS.Infrastructure.dll `DDCE4FC58824BF2E0E92C52A8BD5B517CB8F44E1992903E9A600BFE1449E9229`.
 
 | Gate | Observed result |
 |---|---|
@@ -674,37 +678,6 @@ artifacts/tools/dotnet-ef migrations has-pending-model-changes --project src/Ner
 
 **Outstanding T10 check.** No Ollama runtime was found on PATH or in its default location. No runtime or model was downloaded. With authorization, use a compatible [cloud-disabled Ollama runtime](providers.md#local-ollama), an installed local model, no cloud key and no external network. Run the reviewed profile, reopen its saved result and repeat stopped-service and empty-list checks. Real runtime compatibility and offline generation remain unverified.
 
-## M2 evidence
-
-2026-12-19 13:25 +05:30 · Windows 11 x64 build 26300 · SDK 11.0.101 · Desktop runtime, ProtectedData and EF Core SQLite 10.0.16. Local main had no commits. Final Release NervOS.dll SHA-256 `A0599BBEE1F912CFA88AEDCA234F8FB718CA3237DB2F497804F1BFE39A55F74A`. The user approved [OpenAI and Gemini](decisions/0004-cloud.md) with one active connection. Checks used synthetic text, temporary profiles and fake transports except for the explicitly approved Gemini tests.
-
-| Gate | Evidence |
-|---|---|
-| T05 passed | Missing and denied keys, session expiry, opt-in CurrentUser DPAPI, damaged blobs, replacement, removal and blocking credential reuse across providers. Gemini model metadata checks succeeded. |
-| T06 passed | Cancelled, unapproved, edited, stale and oversized reviews blocked. Duplicate Run shared one in-flight task and made one generation call. Late cancelled output discarded. Fake HTTP checks matched the exact instructions, text, selected endpoint, authentication header and output limit. |
-| T07 passed | Compared a real Gemini 3.1 Flash-Lite rewrite against a synthetic original, then closed the app. Reopened the saved text in Results from an isolated database-only copy with no credential blob or connected model. No original appeared. Fake checks verified no extra calls, copy selection via an injected clipboard sink, original clearing, result-only deletion and cascading history deletion with confirmation. The host clipboard was left untouched. |
-| T08 passed | Simulated refusal, empty text, rate limit, HTTP errors, timeout, lost or malformed response and SQLite insert failure. No automatic replay or false completion. Save failure left the text available for manual copying. Recovery marked stale tasks interrupted. |
-
-Commands run from the repository root
-
-~~~powershell
-artifacts/tools/dotnet-ef migrations add CloudWriting --project src/NervOS.Infrastructure --output-dir Persistence/Migrations
-dotnet restore NervOS.Desktop.slnx
-dotnet format NervOS.Desktop.slnx --no-restore
-dotnet build .\NervOS.Desktop.slnx -c Release --no-restore
-dotnet test .\NervOS.Desktop.slnx -c Release --no-build
-dotnet format .\NervOS.Desktop.slnx --verify-no-changes --no-restore
-artifacts/tools/dotnet-ef migrations has-pending-model-changes --project src/NervOS.Infrastructure --configuration Release --no-build
-~~~
-
-Restore, Release build, format verification and model consistency passed. Zero build errors or warnings. Four unit tests and 33 integration tests passed with zero skips. The migration creation command is historical. No packaged M2 build, live OpenAI test or physical network disconnection was exercised.
-
-### Live T07 run and failures
-
-The user entered the Gemini key privately in the isolated app and chose Remember. Three separately authorized synthetic submissions produced three distinct tasks. At 13:18 Gemini 3.6 Flash timed out at 60 seconds. At 13:20 a different reviewed paragraph on the same model received an uncertain response. Both tasks remained Interrupted, with possible provider processing or billing. Neither was replayed. The original failure category did not distinguish transport, HTTP server and parsing failures. Subsequent diagnostics separate those cases.
-
-At 13:22 the user-authorized fresh model check and new review on Gemini 3.1 Flash-Lite completed. The app recorded exactly one saved result across the three tasks. Live-run NervOS.dll SHA-256 `BA754B294073265D390F85D1391A6A9E518D7D138BBD1DD9129084757808E410`. After this run, accessible history rows fixed an automation issue with the visible Open rewrite button. The final build reopened the live result without a connection and passed the new UI regression. No further live calls were made. Evidence is summarized here without secrets, prompts, file paths or generated text.
-
 ## M1 evidence
 
 2026-12-19 11:21 +05:30 · Windows 11 x64 build 26300 · SDK 11.0.101 · Desktop runtime 10.0.16 · EF Core SQLite and design tools 10.0.16. Local main had no commits. Release NervOS.dll SHA-256 `5B1F01E63F0504DE1003D92363B919763B038A86335FA42A3921CAB086C6E19D`.
@@ -750,7 +723,7 @@ Used [Microsoft evaluation media](https://www.microsoft.com/en-us/evalcenter/dow
 | Reopen via Start, minimize, launch the shortcut again | PID 3044 reopened in Dark. The same window handle returned to normal with just one NervOS process, PID 3044. Normal close returned 0. |
 | `unins000.exe /SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART` | Exit 0. Install directory, Start link, optional shortcuts, registration and running process absent. Separate per-user database still present with identical SHA-256 before and after uninstall. |
 
-Earlier attempts and recovery — Workstation Pro could not start with the available license. Player ran the guest. Windows setup error 0x80070001-0x40030 cleared after explicit GPT partitioning and installation image selection. The first app test stopped after saving Dark because Windows PowerShell returned an empty exit code for a process whose handle it had not retained. Reproduced separately, then retained the handle before close and repeated the entire test on a fresh disk. Only the second run counts. No product or installer changes were needed.
+Earlier attempts and recovery — Workstation Pro could not start with the available license. Player ran the guest. Windows setup error 0x80070001-0x40030 cleared after explicit GPT partitioning and installation image selection. The first app test stopped after saving Dark because Windows PowerShell returned an empty exit code for a process whose handle it had not retained. Reproduced separately, then retained the handle before close and repeated the entire test on a fresh disk. No product or installer changes were needed.
 
 Local evidence under ignored `artifacts/t04/` includes `first-run.txt`, `check.ps1` and the final serial transcript `evidence.txt`. This was a silent installer test with real desktop interactions. The interactive wizard, upgrades, data removal choices, signing and other release gates were outside T04.
 
@@ -774,10 +747,3 @@ Setup issues resolved during verification
 - Removed an unnecessary WPF setting from the process-based integration test project after CS0103 on Path. A subsequent incremental build reported missing generated WPF files (CS2001). Ran `dotnet clean .\NervOS.Desktop.slnx -c Release -v:q` and confirmed both subsequent builds passed.
 
 No unresolved Phase 3 failures. No schema, settings, navigation, provider calls, installer or release qualification were part of these checks.
-
-## Phase 2 checks
-
-- Verified 100 local Markdown links across 29 Markdown files. The six milestone briefs and roadmap each cover every acceptance ID exactly once.
-- Four skills passed the skill validator. Local Codex CLI prompt preview contained the root instructions and all four skills. The TOML project configuration passed the published OpenAI schema.
-- Parsed all four reviewer definitions and checked required fields. Reviewer activation in a trusted new session is unverified. No subagents were launched.
-- Git ignore checks covered Visual Studio files, build output, installer output and a synthetic database path. Local repository initialized on main. No commit or remote created during setup.

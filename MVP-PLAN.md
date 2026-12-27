@@ -16,7 +16,7 @@ The release demonstration is a user turning one lecture PDF into notes and a qui
 - C#, .NET 10, WPF/XAML and MVVM. One application process with a background task queue, a single-instance guard and a tray icon. The interface stays responsive. A separate engine can be considered if work must survive full application exit.
 - SQLite stores agent definitions, task state, local results and settings. Use versioned migrations. Protect saved credentials through Windows user-scoped protection. Keep credentials out of task records, prompts, diagnostics and exports.
 - One active cloud connection (OpenAI API or Google Gemini, approved for M2) and one existing local Ollama installation in M3. Users supply their own access or running model. Check the selected model’s availability before first use. Never silently switch providers.
-- The three built-ins use the same configurable execution path as custom agents. Each task has one bounded model request. No arbitrary scripts, autonomous loops or executable downloads.
+- The three built-ins use the same configurable execution path as custom agents. Ordinary tasks have one bounded model request. The only autonomous-loop exception is the explicitly approved, read-only Folder Helper described in [its guide](docs/folder-helper.md): local Ollama, one selected folder and goal, fixed list/read/finish actions, strict step/time/context/usage limits, cancellation and memory-only content. No arbitrary scripts or executable downloads.
 - Local work continues while minimized or in the tray. Windows sleep can interrupt tasks. Full exit, shutdown or sign-out stops local processing. No unattended scheduling in this release.
 
 ## 3. What users can do
@@ -43,7 +43,7 @@ Use five sidebar entries — Home, My Agents, Activity, Results and Settings. Ne
 5. Drop one text-based PDF or TXT file, or paste text. Extract locally. Show the extracted text, filename, size and destination. Permit editing or removing the input. Never read adjacent files.
 6. Reject unreadable, locked, image-only or oversized input before any model request. Initial limits proposed for testing are 10 MB per file, 50 PDF pages and 20,000 input characters, subject to the selected model's smaller context limit. No silent truncation. Suggest an excerpt or smaller text file.
 7. Select an output, for example notes with ten review questions. Review the payload and model. Require explicit consent for each cloud submission. Local-only mode blocks cloud requests. Changing content, destination or model invalidates consent.
-8. Select Run. Persist a task ID and the reviewed configuration. Queue additional tasks in order. Run one at a time. Each task uses the reviewed input even if its source file changes. Recheck authorization before dispatch.
+8. Select Run. Persist a task ID and the reviewed configuration. Queue additional tasks in order. Run one at a time. Each ordinary task uses the reviewed input even if its source file changes. Recheck authorization before dispatch. Folder Helper is a separately approved local loop and follows its narrower access and retention contract.
 9. Show actual stages such as queued, requesting model and saving result. Never fabricate percentages. Closing the window sends the app to the tray with a first-use explanation.
 10. On success, save the result before notifying. Clicking the notification or Activity row opens the same result. Copy or export through a Save As dialog. Confirm replacement of existing files. Never overwrite the source.
 11. Reopen Results after restarting Windows. Viewing saved output requires no model connection. Deleting history explains exactly which local result will be removed and leaves manually exported files alone.
@@ -54,7 +54,7 @@ Use five sidebar entries — Home, My Agents, Activity, Results and Settings. Ne
 - **Document Assistant** produces a summary, decisions, action items and unanswered questions. Flag missing details instead of fabricating them.
 - **Writing Assistant** rewrites selected text for tone or clarity. Show original and draft side by side during the task. The user chooses what to copy.
 - **Custom agent** — Choose New Agent, start blank or duplicate a template, name it, enter instructions, select model and accepted inputs, then save. Example: "Project Reviewer" turns pasted project notes into risks and next steps. Test using the normal review flow. Editing affects future tasks. Removing a profile preserves previous results.
-- Each task is independent. No automatic cross-task memory. Source content is untrusted data. Model output is displayed as inert text. It cannot launch apps, change permissions, call tools or execute commands.
+- Each task is independent. No automatic cross-task memory. Source content is untrusted data. Model output is displayed as inert text. It cannot launch apps, change permissions, execute commands or call arbitrary tools. Folder Helper alone may select one of its fixed read-only actions; it cannot expand its authority.
 - Keep raw input in memory for the current session by default. Persist task metadata and output locally, not raw documents. Clear temporary input on completion or cancellation. Run Again opens a fresh review and asks for missing input. Results may contain sensitive text. Explain this in onboarding and provide delete controls.
 
 ## 6. Reliability contract
@@ -87,7 +87,7 @@ Task lifecycle — Draft → Review → Queued → Running → Completed, Failed
 
 Use deterministic fake providers and synthetic documents in automated tests. Test real providers separately with explicit authorization and sample input. Record Windows version, build, command, result and skipped cases. Test the packaged EXE on a clean Windows 11 x64 account without Visual Studio or the SDK. Check installer publisher/signing status before public distribution. A developer build alone cannot qualify the installer.
 
-**Out of scope** — external agent discovery/control, arbitrary package execution, marketplace, SDKs, MCP, account connectors beyond model providers, multi-agent workflows, scheduled automation, automatic memory, system-wide shortcuts, Explorer extensions, OCR and remote management. Revisit after the core demonstration passes.
+**Out of scope** — general autonomous loops beyond Folder Helper, external agent discovery/control, arbitrary package execution, marketplace, SDKs, MCP, account connectors beyond model providers, multi-agent workflows, scheduled automation, automatic memory, system-wide shortcuts, Explorer extensions, OCR and remote management. Revisit after the core demonstration passes.
 
 ## 8. Project handoff
 

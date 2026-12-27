@@ -15,6 +15,7 @@ public static class ExecutionPolicy
     {
         Failure.None => Stage.Completed,
         Failure.Cancelled => Stage.Cancelled,
+        Failure.InvalidAction => Stage.Failed,
         Failure.Timeout or Failure.Uncertain or Failure.Server or Failure.Network or Failure.Malformed or Failure.Overloaded => Stage.Interrupted,
         _ => Stage.Failed
     };

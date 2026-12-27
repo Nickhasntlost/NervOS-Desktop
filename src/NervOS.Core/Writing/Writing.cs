@@ -73,7 +73,7 @@ public enum Failure
 {
     None, MissingKey, AccessDenied, ModelUnavailable, Limit, RateLimited, Refused, Empty,
     Timeout, Uncertain, Cancelled, Stale, Storage, Credentials, Unavailable,
-    Server, Network, Malformed, Overloaded, LocalOnly, LocalUnavailable, NoModels, LocalUnverified, QueueFull, CallLimit, Budget
+    Server, Network, Malformed, Overloaded, LocalOnly, LocalUnavailable, NoModels, LocalUnverified, QueueFull, CallLimit, Budget, InvalidAction
 }
 
 public enum Stage { Queued, Running, Completed, Cancelled, Interrupted, Failed, Cancelling }

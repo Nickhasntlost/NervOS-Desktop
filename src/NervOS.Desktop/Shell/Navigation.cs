@@ -98,7 +98,7 @@ public partial class MainWindow
         if (StepsPanel.IsVisible && panel != StepsPanel) Writing.StepConsent = false;
         if (MyAgents.IsSelected && DirectoryPanel.IsVisible) directoryOffset = Page.VerticalOffset;
         if (SharePanel.Visibility == Visibility.Visible && panel != SharePanel) Writing.ClearShare();
-        foreach (var view in new[] { DirectoryPanel, CatalogPanel, VersionPanel, SharePanel, ToolPanel, OrganizerPanel, StepsPanel, ExternalPanel, ManagerPanel, ProfilePanel, CompanionPanel, MonitorPanel, ChatPanel, TaskPanel })
+        foreach (var view in new[] { DirectoryPanel, CatalogPanel, VersionPanel, SharePanel, ToolPanel, FolderHelperPanel, OrganizerPanel, StepsPanel, ExternalPanel, ManagerPanel, ProfilePanel, CompanionPanel, MonitorPanel, ChatPanel, TaskPanel })
             view.Visibility = view == panel ? Visibility.Visible : Visibility.Collapsed;
         MyAgents.IsSelected = true;
         if (panel == DirectoryPanel) RefreshCards();

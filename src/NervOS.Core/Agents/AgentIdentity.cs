@@ -7,6 +7,7 @@ public static class AgentKeys
     public const string Writing = "builtin:writing";
     public const string Study = "builtin:study";
     public const string Document = "builtin:document";
+    public const string FolderHelper = "builtin:folder-helper";
     public const string Organizer = "builtin:organizer";
 
     public static string For(AgentProfile? profile, Template template) => profile?.Id.ToString() ?? template switch
@@ -23,6 +24,7 @@ public static class AgentKeys
         "Writing Assistant" => Writing,
         "Study Buddy" => Study,
         "Document Assistant" => Document,
+        "Folder Helper" => FolderHelper,
         _ => key
     };
 }

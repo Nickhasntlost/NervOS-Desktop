@@ -222,6 +222,30 @@ public partial class MainWindow : Window
         DereferenceLinks = false,
         AddToRecent = false
     };
+    private bool folderHelperFromTools;
+    private void OpenFolderHelper(object sender, RoutedEventArgs e)
+    {
+        folderHelperFromTools = MyAgents.IsSelected && ToolPanel.IsVisible;
+        SwitchPanel(FolderHelperPanel);
+    }
+    private void BackFromFolderHelper(object sender, RoutedEventArgs e) => SwitchPanel(folderHelperFromTools ? ToolPanel : DirectoryPanel);
+    private async void CheckFolderHelperModels(object sender, RoutedEventArgs e) => await Writing.RefreshFolderHelperModelsAsync();
+    private async void StartFolderHelper(object sender, RoutedEventArgs e) => await Writing.StartFolderHelperAsync();
+    private void CancelFolderHelper(object sender, RoutedEventArgs e) => Writing.CancelFolderHelper();
+    private void DismissFolderHelper(object sender, RoutedEventArgs e) => Writing.DismissFolderHelper();
+    private void FolderHelperAsk(object sender, RoutedEventArgs e) => Writing.SetFolderHelperPermission(Core.Agents.ToolPermission.Ask);
+    private void FolderHelperAllow(object sender, RoutedEventArgs e) => Writing.SetFolderHelperPermission(Core.Agents.ToolPermission.Allowed);
+    private void FolderHelperDeny(object sender, RoutedEventArgs e) => Writing.SetFolderHelperPermission(Core.Agents.ToolPermission.Denied);
+    private void ChooseFolderForHelper(object sender, RoutedEventArgs e)
+    {
+        using var picker = new System.Windows.Forms.FolderBrowserDialog
+        {
+            Description = "Choose one local folder for this read-only run.",
+            ShowNewFolderButton = false,
+            UseDescriptionForTitle = true
+        };
+        if (picker.ShowDialog() == System.Windows.Forms.DialogResult.OK) Writing.ChooseFolderForHelper(picker.SelectedPath);
+    }
     private async void ChooseDocument(object sender, RoutedEventArgs e)
     {
         var dialog = DocumentPicker();

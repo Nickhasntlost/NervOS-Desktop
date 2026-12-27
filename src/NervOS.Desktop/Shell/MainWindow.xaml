@@ -148,6 +148,7 @@
                     <StackPanel>
                         <TextBlock Style="{StaticResource Title}" Text="Overview" Margin="0,0,0,2" />
                         <Button Content="AI Agent Task Manager →" Click="OpenManager" Style="{StaticResource LinkButton}" />
+                        <Button Content="Folder Helper →" Click="OpenFolderHelper" Style="{StaticResource LinkButton}" />
                         <TextBlock Text="{Binding Writing.HomeGuidance}" Visibility="{Binding Writing.Returning, Converter={StaticResource Show}}" />
                     </StackPanel>
                 </DockPanel>
@@ -981,7 +982,8 @@
                     <Button Content="{Binding ToolsBackLabel}" Click="BackToAgent" Style="{StaticResource LinkButton}" />
                     <TextBlock Text="Tools and permissions" Style="{StaticResource Title}" />
                     <TextBlock Text="{Binding ToolOwner}" Style="{StaticResource Heading}" />
-                    <TextBlock Text="Read-only tools run on this PC. They never call a model, change files or use your task draft." Margin="0,0,0,16" />
+                    <TextBlock Text="These read-only tools run on this PC without a model. Folder Helper is a separate, explicitly approved local Ollama exception; it cannot change files or use your task draft." Margin="0,0,0,16" TextWrapping="Wrap" />
+                    <Button Content="Open Folder Helper" Click="OpenFolderHelper" Style="{StaticResource Primary}" Margin="0,0,0,12" />
                     <Border Style="{StaticResource Card}" IsEnabled="{Binding Idle}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource Heading}" Text="Local tool" />
@@ -1004,6 +1006,60 @@
                                 <Button Content="{Binding CenterLabel}" Click="ShowCenter" Style="{StaticResource LinkButton}" />
                             </WrapPanel>
                             <TextBlock Style="{StaticResource Optional}" Text="{Binding ToolMessage}" AutomationProperties.LiveSetting="Polite" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <StackPanel x:Name="FolderHelperPanel" Visibility="Collapsed">
+                    <Button Content="← Back to tools" Click="BackFromFolderHelper" Style="{StaticResource LinkButton}" />
+                    <TextBlock Text="Folder Helper" Style="{StaticResource Title}" />
+                    <TextBlock Text="A local Ollama model can list and read .txt and .md files in one folder. It cannot write files, use other tools, or call a cloud model." Margin="0,0,0,8" />
+                    <TextBlock Text="Your goal, selected folder contents, and step details stay in memory for this session only. Task history stores safe status metadata, not the goal, paths, file contents, or final answer." TextWrapping="Wrap" Margin="0,0,0,14" />
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Local model" Style="{StaticResource Heading}" />
+                            <WrapPanel Margin="0,6,0,10">
+                                <ComboBox ItemsSource="{Binding FolderHelperModels}" SelectedItem="{Binding FolderHelperModel}" DisplayMemberPath="Model" AutomationProperties.Name="Folder Helper local model" Padding="9" MinWidth="240" IsEnabled="{Binding FolderHelperEditable}" />
+                                <Button Content="Check Ollama models" Click="CheckFolderHelperModels" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperEditable}" />
+                            </WrapPanel>
+                            <TextBlock Text="{Binding FolderHelperPermissionSummary}" Style="{StaticResource Strong}" />
+                            <WrapPanel Margin="0,6,0,10">
+                                <Button Content="Ask every run" Click="FolderHelperAsk" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperEditable}" />
+                                <Button Content="Allow read actions this session" Click="FolderHelperAllow" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperEditable}" />
+                                <Button Content="Deny read actions" Click="FolderHelperDeny" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperEditable}" />
+                            </WrapPanel>
+                            <TextBlock Text="Selected folder" Style="{StaticResource Heading}" />
+                            <WrapPanel Margin="0,6,0,10">
+                                <Button Content="Choose folder…" Click="ChooseFolderForHelper" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperEditable}" />
+                                <TextBlock Text="{Binding FolderHelperFolderLabel}" VerticalAlignment="Center" Margin="8,0" AutomationProperties.LiveSetting="Polite" />
+                            </WrapPanel>
+                            <TextBlock Text="Goal · kept in memory only" Style="{StaticResource Heading}" />
+                            <TextBox Text="{Binding FolderHelperGoal, UpdateSourceTrigger=PropertyChanged}" MaxLength="4000" MinHeight="72" TextWrapping="Wrap" AcceptsReturn="True" AutomationProperties.Name="Folder Helper goal" IsEnabled="{Binding FolderHelperEditable}" />
+                            <TextBlock Text="One approved run can make at most 10 local model calls, read at most 64 KiB total, and runs for no more than 3 minutes. Each call is subject to the daily call limit. Large or skipped content is reported." TextWrapping="Wrap" Margin="0,8,0,4" />
+                            <CheckBox Content="I approve this local Folder Helper run, including the goal and read-only access to the selected folder." IsChecked="{Binding FolderHelperConsent, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding FolderHelperEditable}" AutomationProperties.Name="Approve Folder Helper run" Margin="0,6,0,8" />
+                            <WrapPanel>
+                                <Button x:Name="StartFolderHelperButton" Content="Approve and run locally" Click="StartFolderHelper" Style="{StaticResource Primary}" IsEnabled="{Binding FolderHelperCanStart}" />
+                                <Button x:Name="CancelFolderHelperButton" Content="Cancel run" Click="CancelFolderHelper" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperActive}" />
+                                <Button Content="Clear run details" Click="DismissFolderHelper" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperEditable}" />
+                            </WrapPanel>
+                            <TextBlock Text="{Binding FolderHelperState.Status}" Style="{StaticResource Strong}" AutomationProperties.LiveSetting="Polite" Margin="0,10,0,2" />
+                            <TextBlock Text="{Binding FolderHelperMessage}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Visibility="{Binding HasFolderHelperSteps,Converter={StaticResource Show}}">
+                        <StackPanel>
+                            <TextBlock Text="Run steps · shown from memory" Style="{StaticResource Heading}" />
+                            <ItemsControl ItemsSource="{Binding FolderHelperSteps}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,8,0,0">
+                                            <TextBlock Style="{StaticResource Strong}"><Run Text="Step " /><Run Text="{Binding Number}" /><Run Text=" · " /><Run Text="{Binding Action}" /></TextBlock>
+                                            <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="Final answer" Style="{StaticResource Heading}" Margin="0,12,0,4" Visibility="{Binding HasFolderHelperAnswer,Converter={StaticResource Show}}" />
+                            <TextBox Text="{Binding FolderHelperState.FinalAnswer, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MinHeight="60" AutomationProperties.Name="Folder Helper final answer" Visibility="{Binding HasFolderHelperAnswer,Converter={StaticResource Show}}" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
