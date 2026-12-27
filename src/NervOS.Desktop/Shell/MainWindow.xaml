@@ -1012,15 +1012,17 @@
                 <StackPanel x:Name="FolderHelperPanel" Visibility="Collapsed">
                     <Button Content="← Back to tools" Click="BackFromFolderHelper" Style="{StaticResource LinkButton}" />
                     <TextBlock Text="Folder Helper" Style="{StaticResource Title}" />
-                    <TextBlock Text="A local Ollama model can list and read .txt and .md files in one folder. It cannot write files, use other tools, or call a cloud model." Margin="0,0,0,8" />
+                    <TextBlock Text="An approved Ollama local model or connected Numes cloud model can list and read .txt and .md files in one folder. It cannot write files or use other tools." Margin="0,0,0,8" TextWrapping="Wrap" />
                     <TextBlock Text="Your goal, selected folder contents, and step details stay in memory for this session only. Task history stores safe status metadata, not the goal, paths, file contents, or final answer." TextWrapping="Wrap" Margin="0,0,0,14" />
                     <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                         <StackPanel>
-                            <TextBlock Text="Local model" Style="{StaticResource Heading}" />
-                            <WrapPanel Margin="0,6,0,10">
-                                <ComboBox ItemsSource="{Binding FolderHelperModels}" SelectedItem="{Binding FolderHelperModel}" DisplayMemberPath="Model" AutomationProperties.Name="Folder Helper local model" Padding="9" MinWidth="240" IsEnabled="{Binding FolderHelperEditable}" />
+                            <TextBlock Text="Model" Style="{StaticResource Heading}" />
+                            <WrapPanel Margin="0,6,0,6">
+                                <ComboBox ItemsSource="{Binding FolderHelperModels}" SelectedItem="{Binding FolderHelperModel}" AutomationProperties.Name="Folder Helper model" Padding="9" MinWidth="280" IsEnabled="{Binding FolderHelperEditable}" />
                                 <Button Content="Check Ollama models" Click="CheckFolderHelperModels" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperEditable}" />
                             </WrapPanel>
+                            <Button Content="Configure Numes API key in Settings →" Click="CloudSetup" Style="{StaticResource LinkButton}" Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding FolderHelperModelGuidance}" TextWrapping="Wrap" Margin="0,0,0,10" AutomationProperties.LiveSetting="Polite" />
                             <TextBlock Text="{Binding FolderHelperPermissionSummary}" Style="{StaticResource Strong}" />
                             <WrapPanel Margin="0,6,0,10">
                                 <Button Content="Ask every run" Click="FolderHelperAsk" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperEditable}" />
@@ -1034,10 +1036,12 @@
                             </WrapPanel>
                             <TextBlock Text="Goal · kept in memory only" Style="{StaticResource Heading}" />
                             <TextBox Text="{Binding FolderHelperGoal, UpdateSourceTrigger=PropertyChanged}" MaxLength="2000" MinHeight="72" TextWrapping="Wrap" AcceptsReturn="True" AutomationProperties.Name="Folder Helper goal" IsEnabled="{Binding FolderHelperEditable}" />
-                            <TextBlock Text="One approved run can make at most 10 local model calls, read at most 64 KiB total, and runs for no more than 3 minutes. Each call is subject to the daily call limit. Large or skipped content is reported." TextWrapping="Wrap" Margin="0,8,0,4" />
-                            <CheckBox Content="I approve this local Folder Helper run, including the goal and read-only access to the selected folder." IsChecked="{Binding FolderHelperConsent, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding FolderHelperEditable}" AutomationProperties.Name="Approve Folder Helper run" Margin="0,6,0,8" />
+                            <TextBlock Text="One approved run can make at most 10 model calls, read at most 64 KiB total, and runs for no more than 3 minutes. Each call is subject to the daily call limit. Large or skipped content is reported." TextWrapping="Wrap" Margin="0,8,0,4" />
+                            <CheckBox IsChecked="{Binding FolderHelperConsent, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding FolderHelperEditable}" AutomationProperties.Name="Approve Folder Helper run" Margin="0,6,0,8">
+                                <TextBlock Text="{Binding FolderHelperConsentLabel}" TextWrapping="Wrap" />
+                            </CheckBox>
                             <WrapPanel>
-                                <Button x:Name="StartFolderHelperButton" Content="Approve and run locally" Click="StartFolderHelper" Style="{StaticResource Primary}" IsEnabled="{Binding FolderHelperCanStart}" />
+                                <Button x:Name="StartFolderHelperButton" Content="Approve and run" Click="StartFolderHelper" Style="{StaticResource Primary}" IsEnabled="{Binding FolderHelperCanStart}" />
                                 <Button x:Name="CancelFolderHelperButton" Content="Cancel run" Click="CancelFolderHelper" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperActive}" />
                                 <Button Content="Clear run details" Click="DismissFolderHelper" Style="{StaticResource Compact}" IsEnabled="{Binding FolderHelperEditable}" />
                             </WrapPanel>
@@ -1749,7 +1753,7 @@
                             <PasswordBox x:Name="ApiKey" AutomationProperties.Name="API key" Padding="9" MaxLength="2049" />
                             <CheckBox x:Name="Remember" Content="Remember with Windows user protection" Foreground="{DynamicResource Ink}" Margin="0,12,0,12" />
                             <TextBlock Text="Test sends the key to the selected provider to check model access. No paragraph or generation. Success replaces the active connection. With Remember off, your key expires when NervOS exits." />
-                            <TextBlock Text="Cloud requests can incur charges. Gemini unpaid services may use content for improvement. Avoid sensitive text. Local results are readable under your Windows account." Margin="0,6,0,0" />
+                            <TextBlock Text="Cloud requests can incur charges. Gemini unpaid services may use content for improvement. Numes routes to upstream providers via https://api.numes.ai/api/v1 with data_collection: &quot;deny&quot;; deepseek/deepseek-v4.1-flash:free is counted as $0 while still counting calls. Avoid sensitive text. Local results are readable under your Windows account." TextWrapping="Wrap" Margin="0,6,0,0" />
                             <WrapPanel>
                                 <Button Style="{StaticResource Primary}" Content="Test and connect" Click="TestConnection" Margin="0,14,10,0" />
                             </WrapPanel>

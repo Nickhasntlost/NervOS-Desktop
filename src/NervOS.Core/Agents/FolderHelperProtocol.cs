@@ -40,9 +40,10 @@ public static class FolderHelperProtocol
         action = null;
         error = "Reply must be a single JSON object using one of the three supported actions.";
         if (string.IsNullOrWhiteSpace(json) || json.Length > MaxReplyCharacters) return false;
+        var payload = UnwrapSingleFence(json);
         try
         {
-            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 4, CommentHandling = JsonCommentHandling.Disallow, AllowTrailingCommas = false });
+            using var document = JsonDocument.Parse(payload, new JsonDocumentOptions { MaxDepth = 4, CommentHandling = JsonCommentHandling.Disallow, AllowTrailingCommas = false });
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("action", out var actionNode) || actionNode.ValueKind != JsonValueKind.String)
                 return false;
@@ -86,4 +87,18 @@ public static class FolderHelperProtocol
     }
 
     public static int Utf8Bytes(string value) => Encoding.UTF8.GetByteCount(value);
+
+    private static string UnwrapSingleFence(string text)
+    {
+        var trimmed = text.Trim();
+        if (!trimmed.StartsWith("```", StringComparison.Ordinal)) return trimmed;
+        var newline = trimmed.IndexOf('\n');
+        if (newline < 0) return trimmed;
+        var header = trimmed[3..newline].TrimEnd('\r');
+        if (header.Length > 0 && !header.Equals("json", StringComparison.OrdinalIgnoreCase)) return trimmed;
+        if (!trimmed.EndsWith("```", StringComparison.Ordinal)) return trimmed;
+        var closingStart = trimmed.Length - 3;
+        if (closingStart <= newline || trimmed[closingStart - 1] != '\n') return trimmed;
+        return trimmed[(newline + 1)..closingStart].Trim();
+    }
 }

@@ -15,7 +15,20 @@ public sealed partial class WritingViewModel
     private string folderHelperMessage = "";
 
     public FolderHelperSnapshot FolderHelperState { get; set; } = new(null, false, "No Folder Helper run", "", null, Array.Empty<FolderHelperStep>());
-    public IReadOnlyList<Destination> FolderHelperModels => session.Models.LocalModels;
+    public IReadOnlyList<Destination> FolderHelperModels =>
+        !session.Models.LocalOnly && session.Models.Connected &&
+        session.Models.Connection?.Target is { Provider: Provider.Numes } numes && session.Models.CanUse(numes)
+            ? [.. session.Models.LocalModels, numes]
+            : session.Models.LocalModels;
+    public bool FolderHelperSelectedIsNumes => FolderHelperModel?.Provider == Provider.Numes;
+    public string FolderHelperConsentLabel => FolderHelperSelectedIsNumes
+        ? $"I approve this Folder Helper run. My goal and the contents of the files read will be sent to Numes and the model's provider ({FolderHelperModel!.Model}) with data_collection: \"deny\"."
+        : "I approve this local Folder Helper run, including the goal and read-only access to the selected folder.";
+    public string FolderHelperModelGuidance => session.Models.LocalOnly
+        ? "Local-only mode is on. Numes cloud requests are blocked; choose a verified local Ollama model."
+        : session.Models.Connected && session.Models.Connection?.Target.Provider == Provider.Numes
+            ? "Numes is connected. Your goal and the files read are sent to Numes and the model's provider with data_collection: \"deny\"."
+            : "Add your Numes API key in Settings → Cloud connection to use deepseek/deepseek-v4.1-flash:free, or check local Ollama models.";
     public IReadOnlyList<FolderHelperStep> FolderHelperSteps => FolderHelperState.Steps;
     public bool HasFolderHelperSteps => FolderHelperState.Steps.Count > 0;
     public bool HasFolderHelperAnswer => !string.IsNullOrEmpty(FolderHelperState.FinalAnswer);
@@ -44,7 +57,8 @@ public sealed partial class WritingViewModel
     public bool FolderHelperEditable => !Busy && !FolderHelperActive;
     public bool FolderHelperCanStart => FolderHelperEditable && folderHelperConsent &&
         !string.IsNullOrWhiteSpace(folderHelperPath) && FolderHelperProtocol.IsValidGoal(folderHelperGoal) &&
-        folderHelperModel?.Local == true && session.Models.CanUse(folderHelperModel);
+        folderHelperModel != null && (folderHelperModel.Local || folderHelperModel.Provider == Provider.Numes && !session.Models.LocalOnly) &&
+        session.Models.CanUse(folderHelperModel);
     public string FolderHelperPermissionSummary =>
         $"List files: {session.Tools.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderList)} · Read files: {session.Tools.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderRead)}";
 
@@ -72,8 +86,10 @@ public sealed partial class WritingViewModel
         FolderHelperMessage = "Checking local Ollama models…";
         Refresh();
         await DiscoverAsync();
-        folderHelperModel = session.Models.LocalModels.FirstOrDefault(m => m == folderHelperModel) ?? session.Models.LocalModels.FirstOrDefault();
-        FolderHelperMessage = session.Models.LocalModels.Count == 0 ? "No verified local models are available. Folder Helper will not use cloud models." : "Local models checked.";
+        folderHelperModel = FolderHelperModels.FirstOrDefault(m => m == folderHelperModel) ?? FolderHelperModels.FirstOrDefault();
+        FolderHelperMessage = FolderHelperModels.Count == 0
+            ? "No verified local Ollama models or connected Numes model are available."
+            : "Models checked.";
         Refresh();
     }
 

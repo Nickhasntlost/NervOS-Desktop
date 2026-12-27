@@ -3,11 +3,13 @@ using NervOS.Core.Agents;
 
 namespace NervOS.Core.Writing;
 
-public enum Provider { OpenAI, Gemini, Ollama, Connected }
+public enum Provider { OpenAI, Gemini, Ollama, Connected, Numes }
 
 public sealed record Destination(Provider Provider, string Model, string? Digest = null)
 {
+    public static readonly Destination NumesFree = new(Provider.Numes, "deepseek/deepseek-v4.1-flash:free");
     public bool Local => Provider == Provider.Ollama;
+    public bool IsFree => this == NumesFree;
     public bool IsSupported => Local
         ? Digest is { Length: 64 } && Digest.All(char.IsAsciiHexDigit) &&
           Model.Length is > 0 and <= 180 && char.IsAsciiLetterOrDigit(Model[0]) &&
@@ -21,7 +23,8 @@ public sealed record Destination(Provider Provider, string Model, string? Digest
         new(Provider.OpenAI, "gpt-5.4-mini"),
         new(Provider.OpenAI, "gpt-5.4-nano"),
         new(Provider.Gemini, "gemini-3.1-flash-lite"),
-        new(Provider.Gemini, "gemini-3.6-flash")
+        new(Provider.Gemini, "gemini-3.6-flash"),
+        NumesFree
     ]);
 
     public override string ToString() => Provider == Provider.Connected ? Digest?.StartsWith("remote:", StringComparison.Ordinal) == true ? "Remote agent · text" : "Connected app · text" : $"{Provider}  ·  {Model}";
@@ -73,7 +76,7 @@ public enum Failure
 {
     None, MissingKey, AccessDenied, ModelUnavailable, Limit, RateLimited, Refused, Empty,
     Timeout, Uncertain, Cancelled, Stale, Storage, Credentials, Unavailable,
-    Server, Network, Malformed, Overloaded, LocalOnly, LocalUnavailable, NoModels, LocalUnverified, QueueFull, CallLimit, Budget, InvalidAction
+    Server, Network, Malformed, Overloaded, LocalOnly, LocalUnavailable, NoModels, LocalUnverified, QueueFull, CallLimit, Budget, InvalidAction, DataCollectionDenied
 }
 
 public enum Stage { Queued, Running, Completed, Cancelled, Interrupted, Failed, Cancelling }

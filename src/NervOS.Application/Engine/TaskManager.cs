@@ -196,7 +196,7 @@ internal sealed partial class TaskManager(ExecutionState state, IWritingStore st
                 work.Rates = work.Rates with { Seconds = options.Deadline(work.Rates.Seconds) };
             }
         }
-        var meter = work.FolderHelper == null ? prior.Start(review.Connection.Target.Local) : prior;
+        var meter = work.FolderHelper == null ? prior.Start(review.Connection.Target.Local, review.Connection.Target.IsFree) : prior;
         store.Move(work.Id, Stage.Queued, Stage.Running, usage: work.FolderHelper == null ? meter : null);
         work.Meter = meter;
         if (work.Rates.Seconds > 0) work.Stop.CancelAfter(TimeSpan.FromSeconds(work.Rates.Seconds));
@@ -218,7 +218,7 @@ internal sealed partial class TaskManager(ExecutionState state, IWritingStore st
         try
         {
             store.Move(work.Id, work.Stage, stage, failure, work.FolderHelper != null ? null : output, work.Review.SourceName,
-                work.FolderHelper != null ? null : response.Usage == null ? null : work.Meter?.Finish(work.Review.Connection.Target.Local, work.Rates, response.Usage),
+                work.FolderHelper != null ? null : response.Usage == null ? null : work.Meter?.Finish(work.Review.Connection.Target.Local, work.Rates, response.Usage, work.Review.Connection.Target.IsFree),
                 saveResult: work.FolderHelper == null);
             if (work.Review.SourceName != null && stage == Stage.Completed) state.DocumentResults.Add(work.Id);
         }

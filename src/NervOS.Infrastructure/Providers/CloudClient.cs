@@ -41,12 +41,15 @@ public sealed class CloudClient : ICloud, IDisposable
     {
         if (!Destination.Supported.Contains(target)) return new(Failure.ModelUnavailable);
         bool gemini = target.Provider == Provider.Gemini;
+        bool numes = target.Provider == Provider.Numes;
         bool check = review == null;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         if (check) deadline.CancelAfter(TimeSpan.FromSeconds(30));
         string endpoint = gemini
             ? $"https://generativelanguage.googleapis.com/v1beta/models/{target.Model}" + (check ? "" : ":generateContent")
-            : "https://api.openai.com/v1/" + (check ? $"models/{target.Model}" : "responses");
+            : numes
+                ? "https://api.numes.ai/api/v1/" + (check ? "models" : "chat/completions")
+                : "https://api.openai.com/v1/" + (check ? $"models/{target.Model}" : "responses");
 
         try
         {
@@ -66,6 +69,17 @@ public sealed class CloudClient : ICloud, IDisposable
                         candidateCount = 1,
                         thinkingConfig = new { thinkingLevel = "MINIMAL" }
                     }
+                }) : numes ? JsonContent.Create(new
+                {
+                    model = target.Model,
+                    messages = new[]
+                    {
+                        new { role = "system", content = review.Prompt },
+                        new { role = "user", content = review.Text }
+                    },
+                    max_tokens = Review.MaxOutputTokens,
+                    stream = false,
+                    provider = new { data_collection = "deny" }
                 }) : JsonContent.Create(new
                 {
                     model = target.Model,
@@ -79,6 +93,12 @@ public sealed class CloudClient : ICloud, IDisposable
 
             using var response = await client.SendAsync(request, deadline.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
+            {
+                if (numes && !check && response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound)
+                {
+                    var errorBytes = await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
+                    if (IsDataCollectionRejection(errorBytes)) return new(Failure.DataCollectionDenied);
+                }
                 return new(response.StatusCode switch
                 {
                     HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => Failure.AccessDenied,
@@ -91,6 +111,7 @@ public sealed class CloudClient : ICloud, IDisposable
                     _ when (int)response.StatusCode >= 500 => Failure.Server,
                     _ => check ? Failure.Unavailable : Failure.Uncertain
                 });
+            }
 
             using var doc = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false));
             var root = doc.RootElement;
@@ -99,13 +120,16 @@ public sealed class CloudClient : ICloud, IDisposable
                 var available = gemini
                     ? root.GetProperty("name").GetString() == "models/" + target.Model &&
                       root.GetProperty("supportedGenerationMethods").EnumerateArray().Any(m => m.GetString() == "generateContent")
-                    : root.GetProperty("id").GetString() == target.Model;
+                    : numes
+                        ? root.GetProperty("data").EnumerateArray().Any(m =>
+                            m.ValueKind == JsonValueKind.Object && m.TryGetProperty("id", out var id) && id.GetString() == target.Model)
+                        : root.GetProperty("id").GetString() == target.Model;
                 return new(available ? Failure.None : Failure.ModelUnavailable);
             }
-            var reply = gemini ? Gemini(root) : OpenAI(root);
+            var reply = gemini ? Gemini(root) : numes ? Numes(root) : OpenAI(root);
             if (!root.TryGetProperty(gemini ? "usageMetadata" : "usage", out var usage)) return reply;
-            var input = Count(usage, gemini ? "promptTokenCount" : "input_tokens");
-            var output = Count(usage, gemini ? "candidatesTokenCount" : "output_tokens");
+            var input = Count(usage, gemini ? "promptTokenCount" : numes ? "prompt_tokens" : "input_tokens");
+            var output = Count(usage, gemini ? "candidatesTokenCount" : numes ? "completion_tokens" : "output_tokens");
             if (gemini && usage.ValueKind == JsonValueKind.Object && usage.TryGetProperty("thoughtsTokenCount", out _))
             {
                 var total = (long?)output + Count(usage, "thoughtsTokenCount");
@@ -153,6 +177,41 @@ public sealed class CloudClient : ICloud, IDisposable
         if (blocks.Any(b => b.GetProperty("type").GetString() == "refusal")) return new(Failure.Refused);
         return Output(string.Concat(blocks.Where(b => b.GetProperty("type").GetString() == "output_text")
             .Select(b => b.GetProperty("text").GetString())));
+    }
+
+    private static Reply Numes(JsonElement root)
+    {
+        var choices = root.GetProperty("choices");
+        if (choices.GetArrayLength() == 0) return new(Failure.Empty);
+        var choice = choices[0];
+        var reason = choice.GetProperty("finish_reason").GetString();
+        if (reason != "stop")
+            return new(reason == "length" ? Failure.Limit : reason == "content_filter" ? Failure.Refused : Failure.Uncertain);
+        var message = choice.GetProperty("message");
+        if (message.GetProperty("role").GetString() != "assistant" ||
+            (message.TryGetProperty("tool_calls", out var toolCalls) && toolCalls.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined)))
+            return new(Failure.Malformed);
+        return Output(message.GetProperty("content").GetString() ?? "");
+    }
+
+    private static bool IsDataCollectionRejection(byte[] bytes)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(bytes);
+            if (!doc.RootElement.TryGetProperty("error", out var error) || error.ValueKind != JsonValueKind.Object)
+                return false;
+            var parts = new List<string>();
+            if (error.TryGetProperty("message", out var msg) && msg.ValueKind == JsonValueKind.String) parts.Add(msg.GetString() ?? "");
+            if (error.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String) parts.Add(code.GetString() ?? "");
+            if (error.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String) parts.Add(type.GetString() ?? "");
+            var combined = string.Join(' ', parts);
+            return combined.Contains("data_collection", StringComparison.OrdinalIgnoreCase) ||
+                   combined.Contains("data collection", StringComparison.OrdinalIgnoreCase) ||
+                   combined.Contains("no endpoints found", StringComparison.OrdinalIgnoreCase) ||
+                   combined.Contains("no matching endpoint", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (JsonException) { return false; }
     }
 
     private static Reply Output(string text) =>

@@ -490,6 +490,177 @@ public sealed class FolderHelperTests : IDisposable
         Assert.Equal(2, local.Calls);
     }
 
+    [Theory]
+    [InlineData("```json\n{\"action\":\"list_files\"}\n```", true, FolderHelperActionKind.ListFiles)]
+    [InlineData("```\n{\"action\":\"read_file\",\"path\":\"a.txt\"}\n```", true, FolderHelperActionKind.ReadFile)]
+    [InlineData("  ```JSON\r\n{\"action\":\"finish\",\"message\":\"ok\"}\r\n```  ", true, FolderHelperActionKind.Finish)]
+    [InlineData("Sure:\n```json\n{\"action\":\"list_files\"}\n```", false, FolderHelperActionKind.ListFiles)]
+    [InlineData("```json\n{\"action\":\"list_files\"}\n```\nDone.", false, FolderHelperActionKind.ListFiles)]
+    [InlineData("```json\n{\"action\":\"list_files\"}\n```\n```json\n{\"action\":\"finish\",\"message\":\"x\"}\n```", false, FolderHelperActionKind.ListFiles)]
+    [InlineData("```python\n{\"action\":\"list_files\"}\n```", false, FolderHelperActionKind.ListFiles)]
+    [InlineData("```json\nnot json\n```", false, FolderHelperActionKind.ListFiles)]
+    public void ProtocolUnwrapsSingleCodeFenceAndRejectsAnythingElse(string reply, bool expectedOk, FolderHelperActionKind expectedKind)
+    {
+        var ok = FolderHelperProtocol.TryParse(reply, out var action, out var error);
+        Assert.Equal(expectedOk, ok);
+        if (expectedOk)
+        {
+            Assert.NotNull(action);
+            Assert.Equal(expectedKind, action.Kind);
+            Assert.Empty(error);
+        }
+        else
+        {
+            Assert.Null(action);
+            Assert.NotEmpty(error);
+        }
+    }
+
+    [Fact]
+    public async Task NumesFolderHelperLoopCountsCallsAsFreeAndRequiresExplicitApproval()
+    {
+        const string body = "SYNTHETIC_NUMES_FILE_CONTENT";
+        File.WriteAllText(Path.Combine(SelectedFolder, "notes.txt"), body);
+        var fakeCloud = new ScriptedCloud((key, review, _) =>
+        {
+            Assert.Equal("synthetic-numes-test-key", key);
+            return review.Text.Contains(body)
+                ? Task.FromResult(new Reply(Failure.None, "```json\n{\"action\":\"finish\",\"message\":\"Numes finished.\"}\n```", usage: new(16, 5)))
+                : review.Text.Contains("notes.txt")
+                    ? Task.FromResult(new Reply(Failure.None, "{\"action\":\"read_file\",\"path\":\"notes.txt\"}", usage: new(30, 8)))
+                    : Task.FromResult(new Reply(Failure.None, "{\"action\":\"list_files\"}", usage: new(12, 4)));
+        });
+        var engine = new AgentEngine(new WritingStore(DataRoot), new WindowsCredentials(DataRoot), fakeCloud,
+            new ScriptedLocal((_, _) => Task.FromResult(new Reply(Failure.LocalUnavailable))), folderFiles: new LocalDocuments(DataRoot));
+        Assert.Equal(Failure.None, engine.Restore());
+        Assert.Equal(Failure.None, await engine.Models.ConnectAsync(Destination.NumesFree, "synthetic-numes-test-key", remember: true, default));
+
+        Assert.True(Destination.NumesFree.IsFree);
+        Assert.False(Destination.Supported[0].IsFree);
+        Assert.False(new Destination(Provider.Numes, "other/paid-model").IsFree);
+
+        // Tight USD budget must not block the free Numes model, while calls are still counted.
+        engine.SetLimits(new Limits(DailyCalls: 10, DailyUsd: 0.0001m, MonthlyUsd: 0.0001m, InputRate: 100m, OutputRate: 100m));
+        var paidReview = new Review(new Connection(Guid.NewGuid(), Destination.Supported[0], false), "Check paid budget.");
+        Assert.Equal(Failure.Budget, engine.Limits().Check(paidReview, new Usage(DateOnly.FromDateTime(DateTime.Now), "x"), new Usage(DateOnly.FromDateTime(DateTime.Now), "x")));
+
+        var unapproved = await engine.FolderHelper.StartAsync(SelectedFolder, "Summarize note.", Destination.NumesFree, approved: false);
+        Assert.Equal(Failure.Stale, unapproved.Failure);
+        Assert.Equal(0, fakeCloud.Submissions);
+
+        var reply = await engine.FolderHelper.StartAsync(SelectedFolder, "Summarize note.", Destination.NumesFree, approved: true)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.True(reply.Failure == Failure.None, reply.Text);
+        Assert.Equal("Numes finished.\n\nFiles read:\n- notes.txt", reply.Text);
+        Assert.Equal(3, fakeCloud.Submissions);
+
+        var entry = Assert.Single(engine.History());
+        Assert.False(entry.HasResult);
+        Assert.Null(engine.ReadResult(entry.Id));
+        var usage = Assert.Single(engine.Month(DateOnly.FromDateTime(DateTime.Now)), row => row.Agent == AgentKeys.FolderHelper);
+        Assert.Equal(3, usage.Calls);
+        Assert.Equal(58, usage.Input);
+        Assert.Equal(17, usage.Output);
+        Assert.Equal(0m, usage.Usd);
+        Assert.Equal(0, usage.UnknownCost);
+    }
+
+    [Fact]
+    public async Task NumesFolderHelperBlockedInLocalOnlyModeAndRevokedWhenEnabled()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fakeCloud = new ScriptedCloud(async (_, _, token) =>
+        {
+            started.TrySetResult();
+            await Task.Delay(Timeout.Infinite, token);
+            return new(Failure.Uncertain);
+        });
+        var engine = new AgentEngine(new WritingStore(DataRoot), new WindowsCredentials(DataRoot), fakeCloud,
+            new ScriptedLocal((_, _) => Task.FromResult(new Reply(Failure.LocalUnavailable))), folderFiles: new LocalDocuments(DataRoot));
+        Assert.Equal(Failure.None, engine.Restore());
+        Assert.Equal(Failure.None, await engine.Models.ConnectAsync(Destination.NumesFree, "synthetic-numes-test-key", false, default));
+
+        Assert.Equal(Failure.None, engine.Models.SetLocalOnly(true));
+        var blocked = await engine.FolderHelper.StartAsync(SelectedFolder, "Check local-only.", Destination.NumesFree, approved: true);
+        Assert.Equal(Failure.LocalOnly, blocked.Failure);
+        Assert.Equal(0, fakeCloud.Submissions);
+
+        Assert.Equal(Failure.None, engine.Models.SetLocalOnly(false));
+        Assert.Equal(Failure.None, await engine.Models.ConnectAsync(Destination.NumesFree, "synthetic-numes-test-key", false, default));
+        var active = engine.FolderHelper.StartAsync(SelectedFolder, "Wait for revoke.", Destination.NumesFree, approved: true);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(Failure.None, engine.Models.SetLocalOnly(true));
+        var reply = await active.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(Failure.Cancelled, reply.Failure);
+        Assert.Equal(1, fakeCloud.Submissions);
+    }
+
+    [Theory]
+    [InlineData(Failure.RateLimited, "rate limit")]
+    [InlineData(Failure.DataCollectionDenied, "data_collection")]
+    public async Task NumesRateLimitAndDataCollectionDeniedStopWithoutRetry(Failure cloudFailure, string expectedPhrase)
+    {
+        var fakeCloud = new ScriptedCloud((_, _, _) => Task.FromResult(new Reply(cloudFailure)));
+        var engine = new AgentEngine(new WritingStore(DataRoot), new WindowsCredentials(DataRoot), fakeCloud,
+            new ScriptedLocal((_, _) => Task.FromResult(new Reply(Failure.LocalUnavailable))), folderFiles: new LocalDocuments(DataRoot));
+        Assert.Equal(Failure.None, engine.Restore());
+        Assert.Equal(Failure.None, await engine.Models.ConnectAsync(Destination.NumesFree, "synthetic-numes-test-key", false, default));
+
+        var reply = await engine.FolderHelper.StartAsync(SelectedFolder, "Check error handling.", Destination.NumesFree, approved: true)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(cloudFailure, reply.Failure);
+        Assert.Contains(expectedPhrase, reply.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("no retry", reply.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(1, fakeCloud.Submissions);
+    }
+
+    [Fact]
+    public async Task NumesDisclosureUpdatesAndResetsConsentWhenSwitchingModels()
+    {
+        var fakeCloud = new ScriptedCloud((_, _, _) => Task.FromResult(new Reply(Failure.None, "{\"action\":\"finish\",\"message\":\"ok\"}")));
+        var engine = new AgentEngine(new WritingStore(DataRoot), new WindowsCredentials(DataRoot), fakeCloud,
+            new ScriptedLocal((_, _) => Task.FromResult(new Reply(Failure.None, "{\"action\":\"finish\",\"message\":\"ok\"}"))),
+            folderFiles: new LocalDocuments(DataRoot));
+        Assert.Equal(Failure.None, engine.Restore());
+        Assert.Equal(Failure.None, await engine.Models.DiscoverAsync(default));
+        Assert.Equal(Failure.None, await engine.Models.ConnectAsync(Destination.NumesFree, "synthetic-numes-test-key", false, default));
+
+        var vm = new WritingViewModel(engine);
+        Assert.Contains(Model, vm.FolderHelperModels);
+        Assert.Contains(Destination.NumesFree, vm.FolderHelperModels);
+
+        vm.FolderHelperModel = Model;
+        vm.FolderHelperConsent = true;
+        Assert.Contains("local Folder Helper run", vm.FolderHelperConsentLabel);
+
+        vm.FolderHelperModel = Destination.NumesFree;
+        Assert.False(vm.FolderHelperConsent);
+        Assert.True(vm.FolderHelperSelectedIsNumes);
+        Assert.Contains("Numes", vm.FolderHelperConsentLabel);
+        Assert.Contains("model's provider", vm.FolderHelperConsentLabel);
+        Assert.Contains("data_collection: \"deny\"", vm.FolderHelperConsentLabel);
+
+        Assert.Equal(Failure.None, await engine.Models.ConnectAsync(Destination.Supported[0], "synthetic-openai-key", false, default));
+        Assert.DoesNotContain(Destination.Supported[0], vm.FolderHelperModels);
+        var disallowed = await engine.FolderHelper.StartAsync(SelectedFolder, "Not allowed.", Destination.Supported[0], approved: true);
+        Assert.Equal(Failure.LocalUnverified, disallowed.Failure);
+    }
+
+    private sealed class ScriptedCloud(Func<string, Review, CancellationToken, Task<Reply>> script) : ICloud
+    {
+        private int submissions;
+        public int Submissions => Volatile.Read(ref submissions);
+        public Task<Failure> TestAsync(string key, Destination target, CancellationToken token) => Task.FromResult(Failure.None);
+        public Task<Reply> WriteAsync(string key, Review review, CancellationToken token)
+        {
+            Interlocked.Increment(ref submissions);
+            return script(key, review, token);
+        }
+    }
+
     private sealed class RecordingStore(IWritingStore inner) : IWritingStore
     {
         public List<string?> ResultsPassedToMove { get; } = [];

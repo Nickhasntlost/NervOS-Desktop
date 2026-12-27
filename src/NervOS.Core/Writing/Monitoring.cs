@@ -16,7 +16,7 @@ public sealed record Limits(int Capacity = 4, int Seconds = 0, int DailyCalls = 
     public Failure Check(Review review, Usage today, Usage month)
     {
         if (DailyCalls > 0 && today.Calls >= DailyCalls) return Failure.CallLimit;
-        if (review.Connection.Target.Local || DailyUsd + MonthlyUsd == 0) return Failure.None;
+        if (review.Connection.Target.Local || review.Connection.Target.IsFree || DailyUsd + MonthlyUsd == 0) return Failure.None;
         if (!Priced) return Failure.Budget;
         // Conservative planning allowance in bytes, including a margin for message framing.
         var input = Encoding.UTF8.GetByteCount(review.Prompt) + Encoding.UTF8.GetByteCount(review.Text) + 256;
@@ -30,17 +30,17 @@ public sealed record Tokens(int? Input, int? Output);
 public sealed record Usage(DateOnly Day, string Agent, int Calls = 0, long Input = 0, long Output = 0,
     int MissingInput = 0, int MissingOutput = 0, decimal Usd = 0, int UnknownCost = 0)
 {
-    public Usage Start(bool local) => this with
+    public Usage Start(bool local, bool free = false) => this with
     {
         Calls = Calls + 1,
         MissingInput = MissingInput + 1,
         MissingOutput = MissingOutput + 1,
-        UnknownCost = UnknownCost + (local ? 0 : 1)
+        UnknownCost = UnknownCost + (local || free ? 0 : 1)
     };
 
-    public Usage Finish(bool local, Limits rates, Tokens tokens)
+    public Usage Finish(bool local, Limits rates, Tokens tokens, bool free = false)
     {
-        var priced = !local && rates.Priced && tokens is { Input: >= 0, Output: >= 0 };
+        var priced = !local && !free && rates.Priced && tokens is { Input: >= 0, Output: >= 0 };
         return this with
         {
             Input = Input + (tokens.Input ?? 0),

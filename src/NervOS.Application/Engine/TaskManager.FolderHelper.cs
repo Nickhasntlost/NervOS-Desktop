@@ -27,8 +27,17 @@ internal sealed partial class TaskManager
             if (activeFolderHelper != null) return Task.FromResult(new Reply(Failure.Overloaded));
             if (string.IsNullOrWhiteSpace(selectedFolder) || !FolderHelperProtocol.IsValidGoal(goal))
                 return Task.FromResult(new Reply(Failure.Limit, $"Enter a plain-text goal of at most {FolderHelperProtocol.MaxGoalCharacters:N0} characters and {FolderHelperProtocol.MaxGoalBytes:N0} UTF-8 bytes."));
-            if (!model.Local || !models.LocalModels.Contains(model) || models.Authority(model) is not { } connection)
-                return Task.FromResult(new Reply(Failure.LocalUnverified, "Choose a currently verified local Ollama model. Folder Helper never uses cloud models."));
+            var allowedLocal = model.Local && models.LocalModels.Contains(model);
+            var allowedNumes = model.Provider == Provider.Numes && Destination.Supported.Contains(model) && !models.LocalOnly && models.CanUse(model);
+            if ((!allowedLocal && !allowedNumes) || models.Authority(model) is not { } connection)
+                return Task.FromResult(new Reply(
+                    model.Provider == Provider.Numes && models.LocalOnly ? Failure.LocalOnly :
+                    model.Provider == Provider.Numes ? Failure.MissingKey : Failure.LocalUnverified,
+                    model.Provider == Provider.Numes && models.LocalOnly
+                        ? "Numes is blocked by local-only mode. Turn off local-only mode or choose a local Ollama model."
+                        : model.Provider == Provider.Numes
+                            ? "Connect your Numes API key in Settings before running Folder Helper with Numes."
+                            : "Choose a currently verified local Ollama model or connected Numes model."));
             if (toolManager.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderList) == ToolPermission.Denied ||
                 toolManager.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderRead) == ToolPermission.Denied)
                 return Task.FromResult(new Reply(Failure.AccessDenied, "Allow both Folder Helper read-only tools before approving this run."));
@@ -46,7 +55,7 @@ internal sealed partial class TaskManager
             var completion = Admit(review, goal, true, null, out var admitted, submission);
             if (admitted == null) return completion;
             activeFolderHelper = queue.Single(w => w.Id == admitted);
-            folderSnapshot = new(admitted, true, "Queued", "Approved. Waiting for the local worker.", null, Array.Empty<FolderHelperStep>());
+            folderSnapshot = new(admitted, true, "Queued", model.Local ? "Approved. Waiting for the local worker." : "Approved. Waiting for the worker.", null, Array.Empty<FolderHelperStep>());
             PublishFolderSnapshot();
             return completion;
         }
@@ -74,7 +83,7 @@ internal sealed partial class TaskManager
     {
         if (work.FolderHelper == null || folderFiles == null)
             return Task.FromResult(new Reply(Failure.Unavailable, "Folder Helper is unavailable."));
-        UpdateFolderSnapshot(work, "Running", "The approved local run is active.");
+        UpdateFolderSnapshot(work, "Running", work.Review.Connection.Target.Local ? "The approved local run is active." : "The approved Numes run is active.");
         return FolderHelperLoop.RunAsync(work.FolderHelper, work.Review.Connection, folderFiles,
             (review, token) => GenerateFolderCallAsync(work, review, token),
             id => FolderActionAllowed(work, id),
@@ -83,11 +92,15 @@ internal sealed partial class TaskManager
 
     private async Task<Reply> GenerateFolderCallAsync(Work work, Review review, CancellationToken token)
     {
+        string? key;
+        var local = review.Connection.Target.Local;
+        var free = review.Connection.Target.IsFree;
         lock (state.Gate)
         {
             if (token.IsCancellationRequested || state.Stopping) return new(Failure.Cancelled);
-            if (review.Connection != work.Review.Connection || models.Authority(review.Connection.Target) != review.Connection)
-                return new(Failure.Stale);
+            if (review.Connection != work.Review.Connection) return new(Failure.Stale);
+            var denied = models.Authorize(review.Connection, out key);
+            if (denied != Failure.None) return new(denied);
             if (toolManager.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderList) == ToolPermission.Denied ||
                 toolManager.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderRead) == ToolPermission.Denied)
                 return new(Failure.AccessDenied);
@@ -99,21 +112,21 @@ internal sealed partial class TaskManager
             if (blocked != Failure.None) return new(blocked);
             var existing = month.SingleOrDefault(row => row.Day == day && row.Agent == AgentKeys.FolderHelper)
                 ?? new Usage(day, AgentKeys.FolderHelper);
-            work.Meter = existing.Start(local: true);
+            work.Meter = existing.Start(local, free);
             work.Rates = Policy;
             store.RecordUsage(work.Meter, prune: true);
             work.FolderModelCalls++;
         }
 
-        var response = await host.ExecuteAsync(review, null, token).ConfigureAwait(false);
+        var response = await host.ExecuteAsync(review, key, token).ConfigureAwait(false);
         if (response.Usage != null)
         {
             lock (state.Gate)
             {
                 if (work.Meter != null)
                 {
-                    work.Meter = work.Meter.Finish(local: true, work.Rates, response.Usage);
-                    store.RecordUsage(work.Meter, prune: true);
+                    work.Meter = work.Meter.Finish(local, work.Rates, response.Usage, free);
+                    store.RecordUsage(work.Meter);
                 }
             }
         }

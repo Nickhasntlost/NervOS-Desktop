@@ -157,10 +157,14 @@ internal static class FolderHelperLoop
     private static string ModelFailure(Failure failure) => failure switch
     {
         Failure.CallLimit => "Folder Helper stopped because the daily model call limit was reached.",
+        Failure.RateLimited => "Folder Helper stopped because the provider rate limit was reached. No retry was attempted.",
+        Failure.DataCollectionDenied => "Folder Helper stopped because Numes rejected data_collection: \"deny\" for this model. No retry was attempted.",
+        Failure.LocalOnly => "Folder Helper stopped because local-only mode blocks Numes cloud requests.",
+        Failure.MissingKey or Failure.AccessDenied => "Folder Helper stopped because model access was denied or the API key is missing.",
         Failure.LocalUnavailable or Failure.LocalUnverified => "Folder Helper stopped because the selected local Ollama model is unavailable or could not be verified.",
         Failure.Limit => "Folder Helper stopped because this request did not fit the selected model's context. Some text was not sent.",
         Failure.Cancelled => "Folder Helper was cancelled.",
-        Failure.Timeout => "Folder Helper stopped because the local model call timed out.",
-        _ => $"Folder Helper stopped because the local model call failed ({failure}). No retry was attempted."
+        Failure.Timeout => "Folder Helper stopped because the model call timed out.",
+        _ => $"Folder Helper stopped because the model call failed ({failure}). No retry was attempted."
     };
 }
