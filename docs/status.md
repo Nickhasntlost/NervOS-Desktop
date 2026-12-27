@@ -1,5 +1,7 @@
 # NervOS Desktop | Verified state
 
+**Folder Helper search & multi-format support on `feat/folder-helper-search` (chat UI on `feat/folder-helper-chat`, Numes on `feat/folder-helper-numes`).** Adds paged `list_files`, `search_files` (names and contents), chunked `read_file`, PDF/DOCX/code support (scanned PDFs reported as not checked), secret-file skipping (including `appsettings*.json` and `*.tfvars`), inline secret masking, raised Numes limits (100 KB/call, 400 KB/turn, 64 KiB chunk, 256 KiB reads, 5 min/turn; Ollama limits unchanged), non-fatal shortening with `Not checked` coverage summary, plain-word step labels, and updated approval disclosures. Verified with fake models/servers.
+
 **E10 Plugins and native Gmail implemented in source.** [Setup and use](plugins.md) · [Verification](#e10-plugins). Google Desktop registration required. Live Google access unverified.
 
 **E9 remote text agents implemented in source.** [Connect a remote agent](remote-agents.md) or see [verification](#e9-remote-agents). No database migration. Installer unchanged.

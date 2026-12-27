@@ -1,6 +1,6 @@
 # Desktop architecture | v0.1.0
 
-Design baseline for the approved MVP. The Windows process owns the UI, queue and database lifetime. A profile is reusable configuration. A task is one reviewed submission. A result is one saved output. A connection identifies the destination and access method. None of these objects is a running AI model.
+Design baseline for the approved MVP. The Windows process owns the UI, queue and database lifetime. A profile is reusable configuration. An ordinary task is one reviewed submission; Folder Helper is one explicitly approved bounded local run. A result is one saved output except for Folder Helper, whose details stay in memory. A connection identifies the destination and access method. None of these objects is a running AI model.
 
 ## Compile-time dependencies
 
@@ -31,7 +31,7 @@ Phase 12 introduces the [in-process engine](decisions/0008-engine.md). Desktop s
 4. Keep blocking extraction, SQLite writes and network waits off the WPF dispatcher. Deliver immutable view updates on the dispatcher. Dispose subscriptions when a view closes.
 5. Window close can hide to tray. Explicit quit stops admission, confirms active work, requests cancellation and drains writes within a bounded interval. After abnormal termination startup reconciliation covers unfinished work.
 
-## One submission
+## Ordinary one-submission task
 
 1. Read selected content once within limits. Build a preview from the exact instructions, task, content, connection revision and model that will be sent. Do not include paths or provider keys in the prompt.
 2. A review has a single-use ID and a memory-only immutable payload. Editing any field discards approval. Run atomically claims the review under the coordinator. Duplicate UI events return the same task. Reject stale reviews.
@@ -65,6 +65,12 @@ The offline File Organizer uses the Phase 13 approval slot and its own identity.
 ## Guided multi-step execution
 
 [Decision 0011](decisions/0011-guided-steps.md) adds one in-memory run to the existing task manager. The review for the current step is distinct from ordinary draft review and local tool approval. Each accepted step is an ordinary queued task with additional grouping metadata. Only a successfully stored output can supply the next review. A run can wait for consent while the worker accepts unrelated tasks. No model call or local tool runs on an automatic transition.
+
+## Folder Helper exception
+
+[Decision 0024](decisions/0024-folder-helper.md) adds the first approved automatic model/tool loop, and only for Folder Helper. [Decision 0025](decisions/0025-numes-folder-helper.md) extends Folder Helper to optionally use the connected Numes cloud model (`deepseek/deepseek-v4.1-flash:free` at `https://api.numes.ai/api/v1` with `provider.data_collection: "deny"`, blocked in local-only mode). The user selects one local folder, enters a goal, selects a verified Ollama model or the connected Numes model, and explicitly approves. The application admits one Folder Helper work item to the existing sequential TaskManager queue and checks its model authority (including local-only and API key for Numes), tool permissions, shared call limits and cancellation at every model turn. Only the registered read-only `list_files` and `read_file` actions can run; `finish` ends the loop. No other agent inherits this authority, and no fallback or retry is allowed. See the [user guide](folder-helper.md).
+
+The goal, chat history, selected root, file contents, action arguments, step details and final answers remain in memory only; **New chat** and changing the folder or model clear the in-memory chat and approval. Follow-up questions include recent completed exchanges within the existing byte budget (oldest dropped first with a visible `Trimmed to fit` notice). Task history records only normal safe task metadata, event stages and aggregated usage. Results are not written for this agent. The reader supports text, common code/config formats, text-based PDFs (reporting scanned PDFs as not checked), and bounded DOCX files under the selected fixed-drive folder and its subfolders. It skips secret files (`.env`, `.env.*`, `appsettings*.json`, `*.tfvars`, keys, certs, credentials), masks obvious API keys/passwords inside other files, rejects path escapes and reparse/link targets, skips unreadable subfolders, and never writes. Actions are `list_files` (paged), `search_files` (names and contents, paged), `read_file` (chunked with `offset` / `next_offset`), and `finish`. Oversized observations are shortened and reported rather than stopping the run. Limits per turn are 10 steps, 3 min / 5,000 B per call / 40,000 B per turn / 16 KiB chunk / 64 KiB total reads for Ollama, and 5 min / 100,000 B per call / 400,000 B per turn / 64 KiB chunk / 256 KiB total reads for Numes. Cancel uses the queued task's existing cancellation path.
 
 ## MCP gateway
 

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using NervOS.Application.Ports;
 using NervOS.Core.Settings;
@@ -31,12 +32,24 @@ public partial class MainWindow : Window
         RefreshCards();
     }
 
+    private (int Turns, int Steps, bool HasAnswer) lastFolderScrollState;
     private void RefreshDirectory(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
         if (args.PropertyName != null) return;
         if (MyAgents.IsSelected && !TaskPanel.IsVisible) RefreshCards();
         LayoutReader();
         ResumeActivation();
+        SyncFolderChatViewport();
+        ScrollFolderChatIfUpdated();
+    }
+    private void ScrollFolderChatIfUpdated()
+    {
+        if (!MyAgents.IsSelected || !FolderHelperPanel.IsVisible || FolderChatScroll == null) return;
+        var turns = Writing.FolderHelperTurns;
+        var state = (turns.Count, turns.Sum(t => t.Steps.Count), turns.LastOrDefault()?.HasAnswer == true);
+        if (state == lastFolderScrollState) return;
+        lastFolderScrollState = state;
+        if (state.Item1 > 0) Dispatcher.InvokeAsync(FolderChatScroll.ScrollToEnd, System.Windows.Threading.DispatcherPriority.Background);
     }
 
     private void SystemSettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
@@ -109,6 +122,7 @@ public partial class MainWindow : Window
         if (Plugins != null && e.RemovedItems.Contains(Plugins)) Writing.ClearMail(true);
         if (!MyAgents.IsSelected && CompanionPanel?.Visibility == Visibility.Visible) Writing.EditAppText();
         if (MyAgents.IsSelected) RefreshCards();
+        SyncFolderChatViewport();
         Writing.Navigate(MyAgents.IsSelected && (TaskPanel?.Visibility == Visibility.Visible || ChatPanel?.Visibility == Visibility.Visible));
         if (Tabs?.IsLoaded == true) Page.ScrollToTop();
     }
@@ -222,6 +236,56 @@ public partial class MainWindow : Window
         DereferenceLinks = false,
         AddToRecent = false
     };
+    private string folderHelperOrigin = "Tools";
+    private void OpenFolderHelper(object sender, RoutedEventArgs e)
+    {
+        folderHelperOrigin = "Tools";
+        FolderHelperBackButton.Content = "← Back to tools";
+        SwitchPanel(FolderHelperPanel);
+    }
+    private void OpenFolderHelperFromHome(object sender, RoutedEventArgs e)
+    {
+        folderHelperOrigin = "Home";
+        FolderHelperBackButton.Content = "← Back to Home";
+        SwitchPanel(FolderHelperPanel);
+    }
+    private void OpenFolderHelperFromAgents(object sender, RoutedEventArgs e)
+    {
+        folderHelperOrigin = "Agents";
+        FolderHelperBackButton.Content = "← Back to My Agents";
+        SwitchPanel(FolderHelperPanel);
+    }
+    private void BackFromFolderHelper(object sender, RoutedEventArgs e)
+    {
+        if (folderHelperOrigin == "Home") { Home.IsSelected = true; return; }
+        SwitchPanel(folderHelperOrigin == "Tools" ? ToolPanel : DirectoryPanel);
+    }
+    private async void CheckFolderHelperModels(object sender, RoutedEventArgs e) => await Writing.RefreshFolderHelperModelsAsync();
+    private async void StartFolderHelper(object sender, RoutedEventArgs e) => await Writing.StartFolderHelperAsync();
+    private async void FolderHelperInputKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
+        if (Keyboard.Modifiers != ModifierKeys.None) return;
+        e.Handled = true;
+        if (Writing.FolderHelperCanStart) await Writing.StartFolderHelperAsync();
+    }
+    private void ToggleFolderHelperSetup(object sender, RoutedEventArgs e) => Writing.ToggleFolderHelperSetup();
+    private void CancelFolderHelper(object sender, RoutedEventArgs e) => Writing.CancelFolderHelper();
+    private void NewFolderHelperChat(object sender, RoutedEventArgs e) => Writing.NewFolderHelperChat();
+    private void DismissFolderHelper(object sender, RoutedEventArgs e) => Writing.DismissFolderHelper();
+    private void FolderHelperAsk(object sender, RoutedEventArgs e) => Writing.SetFolderHelperPermission(Core.Agents.ToolPermission.Ask);
+    private void FolderHelperAllow(object sender, RoutedEventArgs e) => Writing.SetFolderHelperPermission(Core.Agents.ToolPermission.Allowed);
+    private void FolderHelperDeny(object sender, RoutedEventArgs e) => Writing.SetFolderHelperPermission(Core.Agents.ToolPermission.Denied);
+    private void ChooseFolderForHelper(object sender, RoutedEventArgs e)
+    {
+        using var picker = new System.Windows.Forms.FolderBrowserDialog
+        {
+            Description = "Choose one local folder for this read-only run.",
+            ShowNewFolderButton = false,
+            UseDescriptionForTitle = true
+        };
+        if (picker.ShowDialog() == System.Windows.Forms.DialogResult.OK) Writing.ChooseFolderForHelper(picker.SelectedPath);
+    }
     private async void ChooseDocument(object sender, RoutedEventArgs e)
     {
         var dialog = DocumentPicker();

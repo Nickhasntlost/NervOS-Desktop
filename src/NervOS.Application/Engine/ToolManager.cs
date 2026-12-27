@@ -7,6 +7,8 @@ namespace NervOS.Application.Engine;
 public readonly record struct ToolAgent(Template Template, Guid? Id = null, int Version = 0, bool IsOrganizer = false)
 {
     public static ToolAgent Organizer => new(Template.Writing, IsOrganizer: true);
+    public bool IsFolderHelper { get; init; }
+    public static ToolAgent FolderHelper => new(Template.Writing) { IsFolderHelper = true };
 }
 public enum ToolOutcome { Pending, Completed, Denied, Revoked, Blocked, Busy, Stale, Partial, Failed, Uncertain }
 public sealed record ToolDecision(DateTimeOffset Time, ToolAgent Agent, string ToolId, ToolOutcome Outcome, bool Restoring = false);
@@ -70,6 +72,10 @@ internal sealed partial class ToolManager(ExecutionState state, IAgentManager ag
     {
         if (state.Stopping) return null;
         if (tool.Id == ToolRegistry.External && ((client == null && !hasGmail) || models.LocalOnly)) return null;
+        if (agent.IsFolderHelper)
+            return agent.Id == null && agent.Version == 0 && agent.Template == Template.Writing &&
+                tool.Id is ToolRegistry.FolderList or ToolRegistry.FolderSearch or ToolRegistry.FolderRead
+                ? "Folder Helper" : null;
         if (agent.IsOrganizer || tool.Id == ToolRegistry.Organize)
             return agent == ToolAgent.Organizer && tool.Id == ToolRegistry.Organize && organizer != null ? OrganizerPolicy.Name : null;
         if (agent.Id == null)

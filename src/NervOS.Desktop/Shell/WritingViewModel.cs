@@ -14,10 +14,13 @@ public sealed partial class WritingViewModel(IAgentEngine session, ISignIn? sign
     private bool consent;
     private bool onPage;
     private Action<EngineEvent>? queueChanged;
+    private Action<FolderHelperSnapshot>? folderHelperChanged;
     public void Detach()
     {
         if (queueChanged != null) session.Tasks.Changed -= queueChanged;
+        if (folderHelperChanged != null) session.FolderHelper.RunChanged -= folderHelperChanged;
         queueChanged = null;
+        folderHelperChanged = null;
     }
     private Destination selected = Destination.Supported[0];
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -99,6 +102,7 @@ public sealed partial class WritingViewModel(IAgentEngine session, ISignIn? sign
 
     private void Refresh()
     {
+        SyncFolderHelperApproval();
         SyncRun();
         SyncExternal();
         PropertyChanged?.Invoke(this, new(null));
@@ -114,6 +118,9 @@ public sealed partial class WritingViewModel(IAgentEngine session, ISignIn? sign
             Detach();
             queueChanged = _ => ui.Post(async _ => { if (queueChanged != null) await Reload(); }, null);
             session.Tasks.Changed += queueChanged;
+            folderHelperChanged = snapshot => ui.Post(_ => ApplyFolderHelperSnapshot(snapshot), null);
+            session.FolderHelper.RunChanged += folderHelperChanged;
+            FolderHelperState = session.FolderHelper.Snapshot;
         }
         selected = Destination.Supported.FirstOrDefault(m => m == session.Models.Connection?.Target) ?? selected;
         builtInTarget = session.Models.Connected ? selected : null;
@@ -441,6 +448,8 @@ public sealed partial class WritingViewModel(IAgentEngine session, ISignIn? sign
         Failure.Overloaded => "The provider is temporarily unavailable (503). Processing is uncertain. No automatic retry.",
         Failure.Network => "The network request failed. The provider may have received it. No automatic retry.",
         Failure.Malformed => "The response format was unexpected. The provider may have billed it. No automatic retry.",
+        Failure.InvalidAction => "The model returned an unsupported Folder Helper action. The run stopped without executing it.",
+        Failure.DataCollectionDenied => "Numes rejected data_collection: \"deny\" for this model. No automatic retry and the privacy setting was not relaxed.",
         Failure.Empty => "No usable result returned. Start a fresh review.",
         Failure.Cancelled => "Cancelled. A submitted request may still be processed or billed.",
         Failure.Stale => "Review expired. Check the connection and review again.",

@@ -256,3 +256,23 @@ Use isolated roots and synthetic OAuth and Gmail responses. See GmailTests and P
 - E10-03. Require explicit consent and a valid owner. Interrupt delayed sign-in and searches with privacy changes, suspend, external denial and disconnect. Reject late results.
 - E10-04. Exercise the WPF directory, filters, agent and query changes, preview, existing draft protection and exactly one approved fake model invocation. Inspect light, compact dark and contrast screenshots.
 - E10-05. Repeat keyboard navigation, accessibility, Release, format, full regressions and SDK checks. Live Google sign-in, third-party verification, physical assistive technology and release qualification are separate checks.
+
+## Folder Helper
+
+Run the focused test group with a fake local model and an isolated temporary profile:
+
+~~~powershell
+dotnet test tests/NervOS.IntegrationTests -c Release --no-restore --filter FullyQualifiedName~FolderHelperTests
+~~~
+
+- Verify path traversal is rejected and only `.txt`/`.md` entries are listed. The adapter also rejects reparse points and hard-link aliases; exercise an external link on a Windows profile that permits creating one.
+- Verify strict action parsing stops unsupported responses and exposes a bounded diagnostic without executing it.
+- Verify exactly ten model calls maximum, per-turn usage and daily call-limit enforcement, context clipping notice, and local-only routing with zero cloud checks/submissions.
+- Block a fake model call, cancel it through the UI manager and verify the active run slot becomes available again. Verify there is only one active/queued Folder Helper run.
+- Check that step file details and the final answer are visible only through the in-memory run snapshot, task history contains only safe metadata, and no Result is saved.
+- Exercise the WPF picker, approval checkbox, live step list and Cancel button with the normal interactive Windows session. Real Ollama and live Numes interoperability (including whether `deepseek/deepseek-v4.1-flash:free` accepts `data_collection: "deny"`) and user-selected folders are separate manual checks; tests use fake models/servers.
+- Verify Numes `GET /api/v1/models`, `POST /api/v1/chat/completions` (`provider.data_collection: "deny"`, Bearer auth, `prompt_tokens`/`completion_tokens`), `$0` budget/usage treatment (calls still counted) limited solely to `deepseek/deepseek-v4.1-flash:free`, `429` rate-limit stop with no retry, `data_collection: "deny"` rejection handling, local-only blocking/revocation, single-code-fence JSON unwrapping (and rejection of extra fences/prose), and dynamic Numes approval disclosure.
+- Verify the Folder Helper chat screen: follow-up questions carry earlier exchanges within size limits (oldest dropped first with a `Trimmed to fit` notice), approval lasts for the current `(folder, model)` pair disclosing folder/subfolder transfer, changing folder or model starts a new chat with zero carried history, **New chat** clears memory, local-only mode and disconnecting Numes revoke Numes chat approval, and `Enter` sends while `Shift+Enter` inserts a newline.
+- Verify `search_files` (names and contents, paged), paged `list_files`, chunked `read_file` (`offset`/`next_offset`), PDF/DOCX/code reading, scanned PDFs reported as not checked, secret-file skipping (`.env`, `appsettings*.json`, `*.tfvars`, keys/certs/credentials), inline key/password redaction, separate Ollama vs. Numes limits (including 5-minute Numes turn cap), shortening oversized results without stopping the run, and plain-word step labels.
+
+Then run the complete Release build and test suite. No real provider, user folder, or personal file content is used by automated tests.

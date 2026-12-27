@@ -8,8 +8,10 @@ using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace NervOS.Infrastructure.Documents;
 
-public sealed partial class LocalDocuments(string? isolatedRoot = null) : IDocuments
+public sealed partial class LocalDocuments : IDocuments, IFolderFiles
 {
+    private readonly string? isolatedRoot;
+    public LocalDocuments(string? isolatedRoot = null) => this.isolatedRoot = isolatedRoot;
     public const int MaxBytes = 10_000_000;
     public const int MaxPages = 50;
     private const string Unreadable = "Choose an unlocked, readable local PDF or UTF-8 TXT file.";

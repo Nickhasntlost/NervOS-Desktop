@@ -27,5 +27,7 @@ The [approved plan](../../MVP-PLAN.md) sets product requirements. These decision
 | [0021](0021-workflows.md) | Guided workflows | Separate local change review from user-defined model steps |
 | [0022](0022-remote-agents.md) | Remote agents | Explicit network approval and a temporary pinned text session |
 | [0023](0023-plugins.md) | Plugins and Gmail | Browser sign-in and deliberate transfer of read-only excerpts |
+| [0024](0024-folder-helper.md) | Folder Helper | One explicitly approved local read-only agent loop |
+| [0025](0025-numes-folder-helper.md) | Numes for Folder Helper | Optional Numes cloud model with `data_collection: "deny"` and explicit disclosure |
 
 For a material change, add a numbered record with context, decision, alternatives, consequences, affected checks and superseded IDs. Keep the prior reasoning discoverable. Update the affected design documents and record user approval for scope changes.

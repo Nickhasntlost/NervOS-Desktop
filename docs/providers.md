@@ -1,6 +1,6 @@
 # Provider boundary
 
-The user chooses OpenAI or Google Gemini for the single active cloud connection. Local Ollama operates independently. No bundled model, implicit failover, model download or arbitrary remote endpoint.
+The user chooses OpenAI, Google Gemini or Numes for the single active cloud connection. Local Ollama operates independently. No bundled model, implicit failover, model download or arbitrary remote endpoint.
 
 ## Local Ollama
 
@@ -16,6 +16,7 @@ Settings lists a curated set of text models. Test and connect makes one authenti
 
 - OpenAI uses [model retrieval](https://developers.openai.com/api/reference/resources/models/methods/retrieve/) at api.openai.com and the [Responses API](https://developers.openai.com/api/docs/guides/text) with storage disabled. The supported models are GPT-5.4 mini and nano. See [data controls](https://developers.openai.com/api/docs/guides/your-data).
 - Gemini uses [model retrieval](https://ai.google.dev/api/models) at generativelanguage.googleapis.com, checks generateContent support and sends one [generateContent](https://ai.google.dev/api/generate-content) POST. The supported models are Gemini 3.1 Flash-Lite and 3.6 Flash. Google’s [terms](https://ai.google.dev/gemini-api/terms) describe unpaid service data use.
+- Numes uses `GET https://api.numes.ai/api/v1/models` to verify availability and `POST https://api.numes.ai/api/v1/chat/completions` (`stream: false`, `max_tokens: 4096`, `provider: { data_collection: "deny" }`) with Bearer auth. The supported model is `deepseek/deepseek-v4.1-flash:free`. Only this free model is treated as `$0` in usage and budget checks (while still counting calls and reported tokens). Upstream providers receive submitted content; Numes retains no prompt/response content. If Numes rejects `data_collection: "deny"` or rate-limits (`429`), NervOS stops with a clear message and never retries or relaxes the privacy setting. See [Numes docs](https://numes.ai/docs).
 
 Each cloud submission accepts a maximum of 20,000 UTF-16 code units with the reviewed assistant instructions and a 4,096-token output budget. Model checks time out at 30 seconds and generation at 150 seconds. Responses are limited to 1 MiB. Gemini uses [minimal thinking](https://ai.google.dev/gemini-api/docs/thinking). Only final text is displayed. No tool calls, response continuation, automatic retries or fallback. Local deletion does not remove copies kept by a provider.
 

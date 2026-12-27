@@ -171,7 +171,8 @@ public sealed class WritingStore(string root) : IWritingStore, IConnectedStore, 
         return db.SaveChanges();
     });
 
-    public void Begin(Guid id, Guid reviewId, Connection connection, AgentProfile? agent = null, Template template = Template.Writing, StepTag? step = null) => WithContext(db =>
+    public void Begin(Guid id, Guid reviewId, Connection connection, AgentProfile? agent = null, Template template = Template.Writing, StepTag? step = null,
+        string? historyAgent = null, string? historyKey = null) => WithContext(db =>
     {
         var task = new WritingTask
         {
@@ -182,9 +183,9 @@ public sealed class WritingStore(string root) : IWritingStore, IConnectedStore, 
             StepName = step?.Name,
             QueueOrder = (db.Tasks.Max(t => (long?)t.QueueOrder) ?? 0) + 1,
             Revision = connection.Revision,
-            Agent = agent?.Name ?? template.Describe().Name,
+            Agent = agent?.Name ?? historyAgent ?? template.Describe().Name,
             AgentId = agent?.Id,
-            BuiltInKey = agent == null ? AgentKeys.For(null, template) : null,
+            BuiltInKey = agent == null ? historyKey ?? AgentKeys.For(null, template) : null,
             AgentVersion = agent?.Version ?? 1,
             Digest = connection.Target.Digest,
             Provider = connection.Target.Provider,
@@ -258,7 +259,7 @@ public sealed class WritingStore(string root) : IWritingStore, IConnectedStore, 
         db.SaveChanges();
     }
 
-    public void Move(Guid id, Stage from, Stage to, Failure failure, string? result, string? sourceName = null, Usage? usage = null) => WithContext(db =>
+    public void Move(Guid id, Stage from, Stage to, Failure failure, string? result, string? sourceName = null, Usage? usage = null, bool saveResult = true) => WithContext(db =>
     {
         var task = db.Tasks.Single(t => t.Id == id && t.Stage == from);
         TransitionTo(db, task, to, failure);
@@ -273,12 +274,25 @@ public sealed class WritingStore(string root) : IWritingStore, IConnectedStore, 
                 db.RemoveRange(db.UsageDays.Where(u => u.Day < start));
             }
         }
-        if (to == Stage.Completed)
+        if (to == Stage.Completed && saveResult)
         {
             if (string.IsNullOrWhiteSpace(result)) throw new StorageException();
             db.Results.Add(new WritingResult { TaskId = id, Text = result, SourceName = sourceName });
         }
         // EF saves the event, conditional task update and optional result in one transaction.
+        return db.SaveChanges();
+    });
+
+    public void RecordUsage(Usage usage, bool prune = false) => WithContext(db =>
+    {
+        var row = db.UsageDays.Find(usage.Day, usage.Agent);
+        if (row == null) db.UsageDays.Add(usage);
+        else db.Entry(row).CurrentValues.SetValues(usage);
+        if (prune)
+        {
+            var start = usage.Day.AddDays(1 - usage.Day.Day);
+            db.RemoveRange(db.UsageDays.Where(u => u.Day < start));
+        }
         return db.SaveChanges();
     });
 

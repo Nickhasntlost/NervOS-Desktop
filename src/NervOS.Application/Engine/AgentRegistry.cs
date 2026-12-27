@@ -75,7 +75,9 @@ internal sealed class AgentRegistry(ExecutionState state, IAgentManager agents, 
             if (agent.Connected) return new(registration, history[id].ToArray(), false, false, [], []);
             var owner = agent.Organizer ? ToolAgent.Organizer :
                 new ToolAgent(agent.Template!.Value, agent.Profile?.Id, agent.Profile?.Version ?? 0);
-            var permissions = ToolRegistry.All.Where(t => agent.Organizer == (t.Id == ToolRegistry.Organize))
+            var permissions = ToolRegistry.All.Where(t =>
+                    t.Id is not (ToolRegistry.FolderList or ToolRegistry.FolderSearch or ToolRegistry.FolderRead) &&
+                    agent.Organizer == (t.Id == ToolRegistry.Organize))
                 .Select(t => (t, agent.Profile != null && !ToolRegistry.CanUse(agent.Profile, t)
                     ? (ToolPermission?)null : tools.Permission(owner, t.Id))).ToArray();
             var decisions = tools.Decisions.Where(d => d.Agent == owner).ToArray();

@@ -10,7 +10,8 @@ public sealed partial class WritingViewModel
     private ToolDefinition selectedTool = ToolRegistry.All[0];
     private ToolAgent Owner => new(toolChoice.Template, toolChoice.Agent?.Id, toolChoice.Agent?.Version ?? 0);
     public string ToolOwner => toolChoice.ToString();
-    public IReadOnlyList<ToolDefinition> Tools { get; } = ToolRegistry.All.Where(t => t.Id is not (ToolRegistry.Organize or ToolRegistry.External)).ToArray();
+    public IReadOnlyList<ToolDefinition> Tools { get; } = ToolRegistry.All.Where(t => t.Id is not
+        (ToolRegistry.Organize or ToolRegistry.External or ToolRegistry.FolderList or ToolRegistry.FolderSearch or ToolRegistry.FolderRead)).ToArray();
     public ToolDefinition SelectedTool
     {
         get => selectedTool;

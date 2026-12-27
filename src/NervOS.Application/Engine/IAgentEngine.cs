@@ -15,6 +15,7 @@ public interface IAgentEngine
     PluginManager Plugins { get; }
     IMcpGateway Mcp { get; }
     IToolManager Tools { get; }
+    IFolderHelperManager FolderHelper { get; }
     ITaskManager Tasks { get; }
     Failure Restore();
     Limits Limits();

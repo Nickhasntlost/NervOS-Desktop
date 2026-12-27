@@ -39,11 +39,11 @@ public sealed partial class LocalDocuments : IFileOrganizer
         private readonly Dictionary<string, SafeFileHandle> handles = new(StringComparer.Ordinal);
         public SafeFileHandle this[string path] => handles[path];
 
-        public Stamp Open(string path, bool directory, bool moving = false)
+        public Stamp Open(string path, bool directory, bool moving = false, bool allowReadOnly = false, bool readContent = false)
         {
             if (!handles.TryGetValue(path, out var handle))
             {
-                handle = CreateFileW(path, 0x80u | (moving ? DeleteAccess : 0),
+                handle = CreateFileW(path, 0x80u | (moving ? DeleteAccess : 0) | (readContent ? 0x80000000u : 0),
                     directory ? FileShare.ReadWrite : FileShare.Read, IntPtr.Zero, 3,
                     OpenReparsePoint | (directory ? BackupSemantics : 0), IntPtr.Zero);
                 handles.Add(path, handle);
@@ -58,7 +58,8 @@ public sealed partial class LocalDocuments : IFileOrganizer
             var flags = (FileAttributes)data.Attributes;
             if (data.Identity.Item2 == 0 || flags.HasFlag(FileAttributes.Directory) != directory ||
                 (flags & (FileAttributes.Offline | FileAttributes.ReparsePoint)) != 0 ||
-                (!directory && (data.Links != 1 || (flags & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReadOnly)) != 0)))
+                (!directory && (data.Links != 1 || (flags & (FileAttributes.Hidden | FileAttributes.System)) != 0 ||
+                    !allowReadOnly && flags.HasFlag(FileAttributes.ReadOnly))))
                 throw new DocumentException(Invalid);
             static long Time(System.Runtime.InteropServices.ComTypes.FILETIME value) =>
                 ((long)value.dwHighDateTime << 32) | (uint)value.dwLowDateTime;

@@ -202,13 +202,15 @@ public sealed partial class QueueTests : IDisposable
         public Limits Limits() => inner.Limits();
         public void SetLimits(Limits value) => inner.SetLimits(value);
         public List<Usage> Month(DateOnly day) => inner.Month(day);
-        public void Move(Guid id, Stage from, Stage to, Failure failure, string? result, string? sourceName, Usage? usage = null)
+        public void Move(Guid id, Stage from, Stage to, Failure failure, string? result, string? sourceName, Usage? usage = null, bool saveResult = true)
         {
             if (to == Stage.Completed) beforeCommit();
-            inner.Move(id, from, to, failure, result, sourceName, usage);
+            inner.Move(id, from, to, failure, result, sourceName, usage, saveResult);
         }
-        public void Begin(Guid id, Guid reviewId, Connection connection, AgentProfile? agent, Template template, StepTag? step = null) =>
-            inner.Begin(id, reviewId, connection, agent, template, step);
+        public void Begin(Guid id, Guid reviewId, Connection connection, AgentProfile? agent, Template template, StepTag? step = null,
+            string? historyAgent = null, string? historyKey = null) =>
+            inner.Begin(id, reviewId, connection, agent, template, step, historyAgent, historyKey);
+        public void RecordUsage(Usage usage, bool prune = false) => inner.RecordUsage(usage, prune);
         public Connection? Current() => inner.Current();
         public void SetConnection(Connection? value) => inner.SetConnection(value);
         public bool LocalOnly() => inner.LocalOnly();

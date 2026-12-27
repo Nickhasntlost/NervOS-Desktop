@@ -20,12 +20,13 @@ public sealed class AgentEngine : IAgentEngine
     public PluginManager Plugins { get; }
     public IMcpGateway Mcp { get; }
     public IToolManager Tools { get; }
+    public IFolderHelperManager FolderHelper => tasks;
     public IStepRunner Steps => tasks;
     public ITaskManager Tasks => tasks;
 
     public AgentEngine(IWritingStore store, ICredentials credentials, ICloud cloud,
         ILocalModels? local = null, IDocuments? documents = null, IFileOrganizer? organizer = null, IMcpClient? mcp = null, Func<bool>? onBattery = null, Func<bool>? gaming = null,
-        ICompanionClient? companion = null, TimeProvider? clock = null, IGmail? gmail = null)
+        ICompanionClient? companion = null, TimeProvider? clock = null, IGmail? gmail = null, IFolderFiles? folderFiles = null)
     {
         this.store = store;
         this.documents = documents;
@@ -39,7 +40,7 @@ public sealed class AgentEngine : IAgentEngine
         Tools = tools;
         state.ToolsInvalidated += tools.Revalidate;
         var host = new NativeAgentHost(cloud, local);
-        tasks = new TaskManager(state, store, agents, models, host, onBattery, gaming);
+        tasks = new TaskManager(state, store, agents, models, host, onBattery, gaming, folderFiles, tools);
         Companion = new CompanionGateway(state, models, tasks, store, companion, clock ?? TimeProvider.System);
         state.ToolsInvalidated += reset => { if (reset) Companion.Disconnect(); };
         Registry = new AgentRegistry(state, agents, models, tools, tasks, Companion);

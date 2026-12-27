@@ -5,7 +5,7 @@ using NervOS.Core.Writing;
 namespace NervOS.Application.Engine;
 
 internal sealed partial class TaskManager(ExecutionState state, IWritingStore store, IAgentManager agents,
-    ModelManager models, IAgentHost host, Func<bool>? onBattery, Func<bool>? gaming) : ITaskManager
+    ModelManager models, IAgentHost host, Func<bool>? onBattery, Func<bool>? gaming, IFolderFiles? folderFiles, IToolManager toolManager) : ITaskManager, IFolderHelperManager
 {
     internal volatile Limits Policy = new();
     public int Capacity => Policy.Capacity;
@@ -44,14 +44,16 @@ internal sealed partial class TaskManager(ExecutionState state, IWritingStore st
         }
     }
 
-    private sealed class Work(Review review)
+    private sealed class Work(Review review, FolderHelperSubmission? folderHelper = null)
     {
         public Guid Id { get; } = Guid.NewGuid();
         public Review Review { get; } = review;
         public Stage Stage { get; set; } = Stage.Queued;
         public CancellationTokenSource Stop { get; } = new();
         public TaskCompletionSource<Reply> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public string AgentKey => AgentKeys.For(Review.Agent, Review.Template);
+        public FolderHelperSubmission? FolderHelper { get; } = folderHelper;
+        public int FolderModelCalls { get; set; }
+        public string AgentKey => FolderHelper == null ? AgentKeys.For(Review.Agent, Review.Template) : AgentKeys.FolderHelper;
         public Usage? Meter { get; set; }
         public Limits Rates { get; set; } = new();
         public bool Cancelled { get; set; }
@@ -101,7 +103,8 @@ internal sealed partial class TaskManager(ExecutionState state, IWritingStore st
     }
 
     // Both ordinary reviews and guided steps claim their own authorization under Gate.
-    private Task<Reply> Admit(Review review, string currentText, bool consent, StepTag? step, out Guid? admitted)
+    private Task<Reply> Admit(Review review, string currentText, bool consent, StepTag? step, out Guid? admitted,
+        FolderHelperSubmission? folderHelper = null)
     {
         admitted = null;
         var authority = models.Authority(review.Connection.Target);
@@ -109,8 +112,12 @@ internal sealed partial class TaskManager(ExecutionState state, IWritingStore st
             return Task.FromResult(new Reply(Failure.Stale));
         if (queue.Count + (state.AppWork == null ? 0 : 1) >= Capacity) return Task.FromResult(new Reply(Failure.QueueFull));
 
-        var work = new Work(review);
-        try { store.Begin(work.Id, review.Id, review.Connection, review.Agent, review.Template, step); }
+        var work = new Work(review, folderHelper);
+        try
+        {
+            store.Begin(work.Id, review.Id, review.Connection, review.Agent, review.Template, step,
+                folderHelper == null ? null : "Folder Helper", folderHelper == null ? null : AgentKeys.FolderHelper);
+        }
         catch (StorageException)
         {
             work.Stop.Dispose();
@@ -189,12 +196,13 @@ internal sealed partial class TaskManager(ExecutionState state, IWritingStore st
                 work.Rates = work.Rates with { Seconds = options.Deadline(work.Rates.Seconds) };
             }
         }
-        var meter = prior.Start(review.Connection.Target.Local);
-        store.Move(work.Id, Stage.Queued, Stage.Running, usage: meter);
+        var meter = work.FolderHelper == null ? prior.Start(review.Connection.Target.Local, review.Connection.Target.IsFree) : prior;
+        store.Move(work.Id, Stage.Queued, Stage.Running, usage: work.FolderHelper == null ? meter : null);
         work.Meter = meter;
         if (work.Rates.Seconds > 0) work.Stop.CancelAfter(TimeSpan.FromSeconds(work.Rates.Seconds));
         work.Stage = Stage.Running;
         events.Publish(new(work.Id, Stage.Running, Failure.None, activeCount));
+        if (work.FolderHelper != null) return ExecuteFolderHelperAsync(work);
         return host.ExecuteAsync(review, key, work.Stop.Token);
     }
 
@@ -202,24 +210,29 @@ internal sealed partial class TaskManager(ExecutionState state, IWritingStore st
     {
         var failure = work.Interrupted ? Failure.Uncertain : work.Cancelled ? Failure.Cancelled :
             work.Stop.IsCancellationRequested ? Failure.Timeout : response.Failure;
-        if (failure == Failure.None && string.IsNullOrWhiteSpace(response.Text)) failure = Failure.Empty;
+        if (failure == Failure.None && work.FolderHelper == null && string.IsNullOrWhiteSpace(response.Text)) failure = Failure.Empty;
         var stage = ExecutionPolicy.Outcome(failure);
         Stage? recorded = stage;
-        var output = stage == Stage.Completed ? response.Text : null;
+        var output = work.FolderHelper != null ? response.Text : stage == Stage.Completed ? response.Text : null;
+        var folderMessage = response.Text;
         try
         {
-            store.Move(work.Id, work.Stage, stage, failure, output, work.Review.SourceName,
-                response.Usage == null ? null : work.Meter?.Finish(work.Review.Connection.Target.Local, work.Rates, response.Usage));
+            store.Move(work.Id, work.Stage, stage, failure, work.FolderHelper != null ? null : output, work.Review.SourceName,
+                work.FolderHelper != null ? null : response.Usage == null ? null : work.Meter?.Finish(work.Review.Connection.Target.Local, work.Rates, response.Usage, work.Review.Connection.Target.IsFree),
+                saveResult: work.FolderHelper == null);
             if (work.Review.SourceName != null && stage == Stage.Completed) state.DocumentResults.Add(work.Id);
         }
         catch (StorageException)
         {
             failure = Failure.Storage;
+            folderMessage = "Folder Helper could not save task status to local storage. Run details remain in memory only.";
+            if (work.FolderHelper != null) output = folderMessage;
             recorded = work.Stage == Stage.Cancelling ? Stage.Interrupted : Stage.Failed;
             try { store.Move(work.Id, work.Stage, recorded.Value, failure); }
             catch (StorageException) { recorded = null; /* Startup reconciliation handles unfinished rows. */ }
         }
         queue.Remove(work);
+        if (work.FolderHelper != null) FinishFolderHelper(work, failure, folderMessage);
         activeCount = queue.Count;
         work.Stop.Dispose();
         var reply = new Reply(failure, output, work.Id);
