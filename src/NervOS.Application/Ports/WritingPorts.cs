@@ -85,7 +85,7 @@ public interface IWritingStore
     void SaveProfile(AgentProfile profile);
     void RemoveProfile(Guid id, int version);
     void Move(Guid id, Stage from, Stage to, Failure failure = Failure.None, string? result = null, string? sourceName = null, Usage? usage = null, bool saveResult = true);
-    void RecordUsage(Usage usage);
+    void RecordUsage(Usage usage, bool prune = false);
     List<Entry> History();
     string? Result(Guid id);
     void Delete(Guid id, bool includeHistory);

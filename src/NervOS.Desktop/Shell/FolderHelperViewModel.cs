@@ -43,9 +43,8 @@ public sealed partial class WritingViewModel
     public bool FolderHelperActive => FolderHelperState.Active;
     public bool FolderHelperEditable => !Busy && !FolderHelperActive;
     public bool FolderHelperCanStart => FolderHelperEditable && folderHelperConsent &&
-        !string.IsNullOrWhiteSpace(folderHelperPath) && !string.IsNullOrWhiteSpace(folderHelperGoal) &&
-        folderHelperGoal.Length <= FolderHelperProtocol.MaxGoalCharacters && folderHelperModel?.Local == true &&
-        session.Models.CanUse(folderHelperModel);
+        !string.IsNullOrWhiteSpace(folderHelperPath) && FolderHelperProtocol.IsValidGoal(folderHelperGoal) &&
+        folderHelperModel?.Local == true && session.Models.CanUse(folderHelperModel);
     public string FolderHelperPermissionSummary =>
         $"List files: {session.Tools.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderList)} · Read files: {session.Tools.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderRead)}";
 
@@ -85,24 +84,29 @@ public sealed partial class WritingViewModel
         var goal = folderHelperGoal;
         var model = folderHelperModel;
         Busy = true;
-        Reply? reply = null;
         FolderHelperMessage = "Submitting the approved run to the local queue…";
         Refresh();
         try
         {
-            reply = await session.FolderHelper.StartAsync(folder, goal, model, approved: true);
-            if (reply.Failure != Failure.None) FolderHelperMessage = reply.Text ?? Explain(reply.Failure);
-            else FolderHelperMessage = "";
-        }
-        catch (StorageException) { FolderHelperMessage = Explain(Failure.Storage); }
-        finally
-        {
-            if (reply?.TaskId != null)
+            var admission = await Task.Run(() => new { Completion = session.FolderHelper.StartAsync(folder, goal, model, approved: true) });
+            var admitted = !(admission.Completion.IsCompletedSuccessfully && admission.Completion.Result.TaskId == null);
+            if (!admitted)
             {
+                var reply = admission.Completion.Result;
+                FolderHelperMessage = reply.Text ?? Explain(reply.Failure);
+            }
+            else
+            {
+                FolderHelperState = session.FolderHelper.Snapshot;
+                FolderHelperMessage = "";
                 folderHelperPath = "";
                 folderHelperGoal = "";
                 folderHelperConsent = false;
             }
+        }
+        catch (StorageException) { FolderHelperMessage = Explain(Failure.Storage); }
+        finally
+        {
             Busy = false;
             Refresh();
         }

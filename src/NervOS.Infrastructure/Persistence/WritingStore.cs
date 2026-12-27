@@ -283,11 +283,16 @@ public sealed class WritingStore(string root) : IWritingStore, IConnectedStore, 
         return db.SaveChanges();
     });
 
-    public void RecordUsage(Usage usage) => WithContext(db =>
+    public void RecordUsage(Usage usage, bool prune = false) => WithContext(db =>
     {
         var row = db.UsageDays.Find(usage.Day, usage.Agent);
         if (row == null) db.UsageDays.Add(usage);
         else db.Entry(row).CurrentValues.SetValues(usage);
+        if (prune)
+        {
+            var start = usage.Day.AddDays(1 - usage.Day.Day);
+            db.RemoveRange(db.UsageDays.Where(u => u.Day < start));
+        }
         return db.SaveChanges();
     });
 

@@ -210,7 +210,7 @@ public sealed partial class QueueTests : IDisposable
         public void Begin(Guid id, Guid reviewId, Connection connection, AgentProfile? agent, Template template, StepTag? step = null,
             string? historyAgent = null, string? historyKey = null) =>
             inner.Begin(id, reviewId, connection, agent, template, step, historyAgent, historyKey);
-        public void RecordUsage(Usage usage) => inner.RecordUsage(usage);
+        public void RecordUsage(Usage usage, bool prune = false) => inner.RecordUsage(usage, prune);
         public Connection? Current() => inner.Current();
         public void SetConnection(Connection? value) => inner.SetConnection(value);
         public bool LocalOnly() => inner.LocalOnly();

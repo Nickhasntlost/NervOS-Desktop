@@ -40,54 +40,61 @@ public sealed partial class LocalDocuments
             while (pending.Count > 0)
             {
                 var (directory, depth) = pending.Pop();
-                foreach (var path in Directory.EnumerateFileSystemEntries(directory))
+                try
                 {
-                    if (scanned++ >= FolderHelperProtocol.MaxEnumeratedItems)
+                    foreach (var path in Directory.EnumerateFileSystemEntries(directory))
                     {
-                        truncated = true;
-                        skipped += pending.Count + 1;
-                        pending.Clear();
-                        break;
-                    }
-                    try
-                    {
-                        var attributes = File.GetAttributes(path);
-                        if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline | FileAttributes.Hidden | FileAttributes.System)) != 0)
+                        if (scanned++ >= FolderHelperProtocol.MaxEnumeratedItems)
                         {
-                            skipped++;
-                            continue;
+                            truncated = true;
+                            skipped += pending.Count + 1;
+                            pending.Clear();
+                            break;
                         }
-                        if (attributes.HasFlag(FileAttributes.Directory))
+                        try
                         {
-                            if (depth >= FolderHelperProtocol.MaxDepth)
+                            var attributes = File.GetAttributes(path);
+                            if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline | FileAttributes.Hidden | FileAttributes.System)) != 0)
                             {
                                 skipped++;
                                 continue;
                             }
-                            handles.Open(path, true);
-                            pending.Push((path, depth + 1));
-                            continue;
+                            if (attributes.HasFlag(FileAttributes.Directory))
+                            {
+                                if (depth >= FolderHelperProtocol.MaxDepth)
+                                {
+                                    skipped++;
+                                    continue;
+                                }
+                                handles.Open(path, true);
+                                pending.Push((path, depth + 1));
+                                continue;
+                            }
+                            var extension = Path.GetExtension(path);
+                            if (!extension.Equals(".txt", StringComparison.OrdinalIgnoreCase) &&
+                                !extension.Equals(".md", StringComparison.OrdinalIgnoreCase))
+                            {
+                                skipped++;
+                                continue;
+                            }
+                            var stamp = handles.Open(path, false, allowReadOnly: true);
+                            if (files.Count >= FolderHelperProtocol.MaxListingItems)
+                            {
+                                truncated = true;
+                                skipped++;
+                                continue;
+                            }
+                            files.Add(new(Path.GetRelativePath(root, path), stamp.Size > long.MaxValue ? long.MaxValue : (long)stamp.Size));
                         }
-                        var extension = Path.GetExtension(path);
-                        if (!extension.Equals(".txt", StringComparison.OrdinalIgnoreCase) &&
-                            !extension.Equals(".md", StringComparison.OrdinalIgnoreCase))
+                        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
                         {
                             skipped++;
-                            continue;
                         }
-                        var stamp = handles.Open(path, false, allowReadOnly: true);
-                        if (files.Count >= FolderHelperProtocol.MaxListingItems)
-                        {
-                            truncated = true;
-                            skipped++;
-                            continue;
-                        }
-                        files.Add(new(Path.GetRelativePath(root, path), stamp.Size > long.MaxValue ? long.MaxValue : (long)stamp.Size));
                     }
-                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-                    {
-                        skipped++;
-                    }
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                {
+                    skipped++;
                 }
             }
             files.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.RelativePath, b.RelativePath));

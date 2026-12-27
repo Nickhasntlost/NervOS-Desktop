@@ -214,9 +214,10 @@ internal sealed partial class TaskManager(ExecutionState state, IWritingStore st
         var stage = ExecutionPolicy.Outcome(failure);
         Stage? recorded = stage;
         var output = work.FolderHelper != null ? response.Text : stage == Stage.Completed ? response.Text : null;
+        var folderMessage = response.Text;
         try
         {
-            store.Move(work.Id, work.Stage, stage, failure, output, work.Review.SourceName,
+            store.Move(work.Id, work.Stage, stage, failure, work.FolderHelper != null ? null : output, work.Review.SourceName,
                 work.FolderHelper != null ? null : response.Usage == null ? null : work.Meter?.Finish(work.Review.Connection.Target.Local, work.Rates, response.Usage),
                 saveResult: work.FolderHelper == null);
             if (work.Review.SourceName != null && stage == Stage.Completed) state.DocumentResults.Add(work.Id);
@@ -224,12 +225,14 @@ internal sealed partial class TaskManager(ExecutionState state, IWritingStore st
         catch (StorageException)
         {
             failure = Failure.Storage;
+            folderMessage = "Folder Helper could not save task status to local storage. Run details remain in memory only.";
+            if (work.FolderHelper != null) output = folderMessage;
             recorded = work.Stage == Stage.Cancelling ? Stage.Interrupted : Stage.Failed;
             try { store.Move(work.Id, work.Stage, recorded.Value, failure); }
             catch (StorageException) { recorded = null; /* Startup reconciliation handles unfinished rows. */ }
         }
         queue.Remove(work);
-        if (work.FolderHelper != null) FinishFolderHelper(work, failure, response.Text);
+        if (work.FolderHelper != null) FinishFolderHelper(work, failure, folderMessage);
         activeCount = queue.Count;
         work.Stop.Dispose();
         var reply = new Reply(failure, output, work.Id);

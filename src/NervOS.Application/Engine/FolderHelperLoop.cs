@@ -37,7 +37,6 @@ internal static class FolderHelperLoop
                     return Failed(Failure.Limit, "Stopped because the goal and observations reached the model context/input limit. Shorten the goal or use fewer/smaller files.");
                 if (clipped)
                 {
-                    observation += "\n[Notice: some observation text was omitted to fit the model context.]";
                     report(new(index, "Context notice", "Some earlier observation text was omitted to fit the selected model's context/input cap."));
                 }
                 totalSent += Encoding.UTF8.GetByteCount(prompt) + Encoding.UTF8.GetByteCount(input);
@@ -120,7 +119,7 @@ internal static class FolderHelperLoop
         var remainingRun = FolderHelperProtocol.MaxRunInputBytes - totalSent - promptBytes;
         var perCall = FolderHelperProtocol.MaxContextBytes - promptBytes;
         var limit = Math.Min(remainingRun, perCall);
-        if (limit < 512 || Encoding.UTF8.GetByteCount(goal) > limit / 2) return null;
+        if (limit < 512 || !FolderHelperProtocol.IsValidGoal(goal)) return null;
 
         string Serialize(string currentObservation) => JsonSerializer.Serialize(new
         {

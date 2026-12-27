@@ -1,4 +1,8 @@
 using System.Collections.Concurrent;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
+using System.Text.Json;
 using NervOS.Application.Engine;
 using NervOS.Application.Ports;
 using NervOS.Core.Agents;
@@ -222,6 +226,300 @@ public sealed class FolderHelperTests : IDisposable
             .WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(Failure.None, second.Failure);
         Assert.Equal(2, local.Calls);
+    }
+
+    [Fact]
+    public async Task ViewModelStaysUsableDuringRunAndBlocksOnlySecondFolderHelperRun()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finished = new TaskCompletionSource<FolderHelperSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var local = new ScriptedLocal(async (_, token) =>
+        {
+            started.TrySetResult();
+            await Task.Delay(Timeout.Infinite, token);
+            return new(Failure.Uncertain);
+        });
+        var engine = Engine(local);
+        engine.FolderHelper.RunChanged += snapshot =>
+        {
+            if (!snapshot.Active && snapshot.TaskId != null) finished.TrySetResult(snapshot);
+        };
+        var vm = new WritingViewModel(engine);
+        await vm.RefreshFolderHelperModelsAsync();
+        vm.FolderHelperModel = Model;
+        vm.ChooseFolderForHelper(SelectedFolder);
+        vm.FolderHelperGoal = "Inspect notes without locking the app.";
+        vm.FolderHelperConsent = true;
+        Assert.True(vm.FolderHelperCanStart);
+
+        await vm.StartFolderHelperAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(vm.Busy);
+        Assert.True(vm.Idle);
+        Assert.True(vm.FolderHelperActive);
+        Assert.False(vm.FolderHelperEditable);
+        Assert.False(vm.FolderHelperCanStart);
+        Assert.Equal(Failure.Overloaded, (await engine.FolderHelper.StartAsync(SelectedFolder, "Second run.", Model, true)).Failure);
+
+        vm.CancelFolderHelper();
+        var final = await finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("Cancelled", final.Status);
+        vm.FolderHelperState = final;
+        Assert.False(vm.FolderHelperActive);
+        Assert.True(vm.FolderHelperEditable);
+    }
+
+    [Fact]
+    public void ProtocolAccepts4000CharFinishMessageIncludingEscapesAndRejects4001()
+    {
+        var plain = new string('a', FolderHelperProtocol.MaxFinishCharacters);
+        var plainJson = JsonSerializer.Serialize(new { action = "finish", message = plain });
+        Assert.True(FolderHelperProtocol.TryParse(plainJson, out var parsedPlain, out var plainError), plainError);
+        Assert.Equal(plain, parsedPlain!.Message);
+
+        var escaped = string.Concat(Enumerable.Repeat("\"\\\n\t", FolderHelperProtocol.MaxFinishCharacters / 4));
+        Assert.Equal(FolderHelperProtocol.MaxFinishCharacters, escaped.Length);
+        var escapedJson = JsonSerializer.Serialize(new { action = "finish", message = escaped });
+        Assert.True(escapedJson.Length > 2048);
+        Assert.True(FolderHelperProtocol.TryParse(escapedJson, out var parsedEscaped, out var escapedError), escapedError);
+        Assert.Equal(escaped, parsedEscaped!.Message);
+
+        var tooLong = new string('a', FolderHelperProtocol.MaxFinishCharacters + 1);
+        var tooLongJson = JsonSerializer.Serialize(new { action = "finish", message = tooLong });
+        Assert.False(FolderHelperProtocol.TryParse(tooLongJson, out _, out var tooLongError));
+        Assert.Contains("4,000", tooLongError);
+    }
+
+    [Fact]
+    public async Task SharedGoalSizeLimitRejectsOversizedGoalBeforeAdmission()
+    {
+        var local = new ScriptedLocal((_, _) => Task.FromResult(new Reply(Failure.None, "{\"action\":\"finish\",\"message\":\"Ok.\"}")));
+        var engine = Engine(local);
+        var overChars = new string('g', FolderHelperProtocol.MaxGoalCharacters + 1);
+        var overBytes = new string('é', (FolderHelperProtocol.MaxGoalBytes / 2) + 1);
+        Assert.True(overBytes.Length < FolderHelperProtocol.MaxGoalCharacters);
+        Assert.True(Encoding.UTF8.GetByteCount(overBytes) > FolderHelperProtocol.MaxGoalBytes);
+        Assert.False(FolderHelperProtocol.IsValidGoal(overChars));
+        Assert.False(FolderHelperProtocol.IsValidGoal(overBytes));
+
+        var charReply = await engine.FolderHelper.StartAsync(SelectedFolder, overChars, Model, true);
+        var byteReply = await engine.FolderHelper.StartAsync(SelectedFolder, overBytes, Model, true);
+        Assert.Equal(Failure.Limit, charReply.Failure);
+        Assert.Null(charReply.TaskId);
+        Assert.Equal(Failure.Limit, byteReply.Failure);
+        Assert.Null(byteReply.TaskId);
+        Assert.Empty(engine.History());
+        Assert.Equal(0, local.Calls);
+
+        var exact = new string('g', FolderHelperProtocol.MaxGoalCharacters);
+        Assert.True(FolderHelperProtocol.IsValidGoal(exact));
+        var ok = await engine.FolderHelper.StartAsync(SelectedFolder, exact, Model, true).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(Failure.None, ok.Failure);
+        Assert.Equal(1, local.Calls);
+    }
+
+    [Fact]
+    public void ListSkipsUnreadableSubfolderAndReportsSkippedCount()
+    {
+        File.WriteAllText(Path.Combine(SelectedFolder, "readable.txt"), "ok");
+        var locked = Path.Combine(SelectedFolder, "locked");
+        Directory.CreateDirectory(locked);
+        File.WriteAllText(Path.Combine(locked, "hidden.txt"), "nope");
+
+        var user = WindowsIdentity.GetCurrent().User!;
+        var deny = new FileSystemAccessRule(user, FileSystemRights.ListDirectory,
+            InheritanceFlags.None, PropagationFlags.None, AccessControlType.Deny);
+        var info = new DirectoryInfo(locked);
+        var security = info.GetAccessControl();
+        security.AddAccessRule(deny);
+        info.SetAccessControl(security);
+        try
+        {
+            var files = new LocalDocuments(DataRoot);
+            var listing = files.List(SelectedFolder);
+            Assert.Equal("readable.txt", Assert.Single(listing.Items).RelativePath);
+            Assert.True(listing.Skipped > 0);
+        }
+        finally
+        {
+            var restore = info.GetAccessControl();
+            restore.RemoveAccessRule(deny);
+            info.SetAccessControl(restore);
+        }
+    }
+
+    [Fact]
+    public async Task StoreNeverReceivesOutputAndStorageFailureReportsStorageMessage()
+    {
+        const string secret = "DO_NOT_PASS_TO_STORE";
+        var inner = new WritingStore(DataRoot);
+        var recording = new RecordingStore(inner);
+        var local = new ScriptedLocal((_, _) => Task.FromResult(new Reply(Failure.None, $"{{\"action\":\"finish\",\"message\":\"{secret}\"}}")));
+        var engine = new AgentEngine(recording, new WindowsCredentials(DataRoot), cloud, local, folderFiles: new LocalDocuments(DataRoot));
+        Assert.Equal(Failure.None, engine.Restore());
+        Assert.Equal(Failure.None, await engine.Models.DiscoverAsync(default));
+
+        var ok = await engine.FolderHelper.StartAsync(SelectedFolder, "Finish normally.", Model, true).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(Failure.None, ok.Failure);
+        Assert.NotEmpty(recording.ResultsPassedToMove);
+        Assert.All(recording.ResultsPassedToMove, value => Assert.Null(value));
+
+        recording.ThrowOnComplete = true;
+        var failed = await engine.FolderHelper.StartAsync(SelectedFolder, "Fail on save.", Model, true).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(Failure.Storage, failed.Failure);
+        Assert.Contains("storage", failed.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(secret, failed.Text);
+        Assert.Contains("storage", engine.FolderHelper.Snapshot.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(secret, engine.FolderHelper.Snapshot.Message);
+    }
+
+    [Fact]
+    public void AgentRegistryExcludesFolderHelperToolsFromOtherAgents()
+    {
+        var engine = Engine(new ScriptedLocal((_, _) => Task.FromResult(new Reply(Failure.None, "{\"action\":\"finish\",\"message\":\"Ok.\"}"))));
+        var history = engine.History().ToLookup(entry => entry.InstanceKey);
+        var snapshot = engine.Registry.Inspect(AgentKeys.Writing, Model, history);
+        Assert.NotNull(snapshot);
+        Assert.DoesNotContain(snapshot.Permissions, p => p.Tool.Id is ToolRegistry.FolderList or ToolRegistry.FolderRead);
+    }
+
+    [Fact]
+    public async Task RecordUsagePrunesPreviousMonthRows()
+    {
+        var store = new WritingStore(DataRoot);
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var priorMonth = today.AddDays(-today.Day);
+        store.RecordUsage(new Usage(priorMonth, AgentKeys.FolderHelper, Calls: 4, Input: 100, Output: 50));
+        Assert.Single(store.Month(priorMonth));
+
+        var local = new ScriptedLocal((_, _) => Task.FromResult(new Reply(Failure.None, "{\"action\":\"finish\",\"message\":\"Done.\"}")));
+        var engine = Engine(local);
+        var reply = await engine.FolderHelper.StartAsync(SelectedFolder, "Check pruning.", Model, true).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(Failure.None, reply.Failure);
+        Assert.Empty(store.Month(priorMonth));
+        Assert.Equal(1, Assert.Single(store.Month(today), row => row.Agent == AgentKeys.FolderHelper).Calls);
+    }
+
+    [Fact]
+    public async Task TimeoutStopsRunAndMarksInterrupted()
+    {
+        var local = new ScriptedLocal(async (_, token) =>
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            return new(Failure.Uncertain);
+        });
+        var engine = Engine(local);
+        engine.SetLimits(new Limits(Seconds: 1));
+
+        var reply = await engine.FolderHelper.StartAsync(SelectedFolder, "Wait until timeout.", Model, true)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(Failure.Timeout, reply.Failure);
+        Assert.Equal(Stage.Interrupted, Assert.Single(engine.History()).Stage);
+        Assert.False(engine.FolderHelper.Snapshot.Active);
+        Assert.Equal(1, local.Calls);
+    }
+
+    [Fact]
+    public async Task FileReadTruncationAndTotalReadCapStopSafely()
+    {
+        var files = new LocalDocuments(DataRoot);
+        var large = Path.Combine(SelectedFolder, "large.txt");
+        File.WriteAllText(large, new string('a', 20_480));
+        var truncated = files.Read(SelectedFolder, "large.txt");
+        Assert.True(truncated.Truncated);
+        Assert.Equal(20_480, truncated.OriginalBytes);
+        Assert.True(Encoding.UTF8.GetByteCount(truncated.Text) <= FolderHelperProtocol.MaxFileBytes);
+        File.Delete(large);
+
+        for (var i = 1; i <= 5; i++)
+            File.WriteAllText(Path.Combine(SelectedFolder, $"f{i}.txt"), new string((char)('a' + i), FolderHelperProtocol.MaxFileBytes));
+
+        ScriptedLocal? local = null;
+        local = new ScriptedLocal((_, _) => Task.FromResult(new Reply(Failure.None, $"{{\"action\":\"read_file\",\"path\":\"f{local!.Calls}.txt\"}}")));
+        var engine = Engine(local);
+        var reply = await engine.FolderHelper.StartAsync(SelectedFolder, "Read all five files.", Model, true)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(Failure.Limit, reply.Failure);
+        Assert.Contains("total file-read limit", reply.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(5, local.Calls);
+        Assert.Equal(4, engine.FolderHelper.Snapshot.Steps.Count(step => step.Action == "read_file"));
+    }
+
+    [Fact]
+    public async Task LocalOnlyModeAllowsFolderHelperWithoutCloudCalls()
+    {
+        File.WriteAllText(Path.Combine(SelectedFolder, "note.txt"), "local only marker");
+        var local = new ScriptedLocal((_, _) => Task.FromResult(new Reply(Failure.None, "{\"action\":\"finish\",\"message\":\"Local only ok.\"}")));
+        var engine = Engine(local);
+        Assert.Equal(Failure.None, engine.Models.SetLocalOnly(true));
+
+        var reply = await engine.FolderHelper.StartAsync(SelectedFolder, "Check local-only mode.", Model, true)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(Failure.None, reply.Failure);
+        Assert.Equal(1, local.Calls);
+        Assert.Equal(0, cloud.Checks + cloud.Submissions);
+    }
+
+    [Fact]
+    public async Task PermissionRevokedMidRunStopsBeforeExecutingReadFile()
+    {
+        const string secret = "REVOKED_FILE_SECRET";
+        File.WriteAllText(Path.Combine(SelectedFolder, "notes.txt"), secret);
+        AgentEngine? engine = null;
+        ScriptedLocal? local = null;
+        local = new ScriptedLocal((_, _) =>
+        {
+            if (local!.Calls == 1) return Task.FromResult(new Reply(Failure.None, "{\"action\":\"list_files\"}"));
+            Assert.True(engine!.Tools.SetPermission(ToolAgent.FolderHelper, ToolRegistry.FolderRead, ToolPermission.Denied));
+            return Task.FromResult(new Reply(Failure.None, "{\"action\":\"read_file\",\"path\":\"notes.txt\"}"));
+        });
+        engine = Engine(local);
+        Assert.True(engine.Tools.SetPermission(ToolAgent.FolderHelper, ToolRegistry.FolderList, ToolPermission.Allowed));
+        Assert.True(engine.Tools.SetPermission(ToolAgent.FolderHelper, ToolRegistry.FolderRead, ToolPermission.Allowed));
+
+        var reply = await engine.FolderHelper.StartAsync(SelectedFolder, "Read the note.", Model, true)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(Failure.AccessDenied, reply.Failure);
+        Assert.DoesNotContain(engine.FolderHelper.Snapshot.Steps, step => step.Action == "read_file");
+        Assert.DoesNotContain(engine.FolderHelper.Snapshot.Steps, step => step.Detail.Contains(secret));
+        Assert.Equal(2, local.Calls);
+    }
+
+    private sealed class RecordingStore(IWritingStore inner) : IWritingStore
+    {
+        public List<string?> ResultsPassedToMove { get; } = [];
+        public bool ThrowOnComplete { get; set; }
+        public Limits Limits() => inner.Limits();
+        public void SetLimits(Limits value) => inner.SetLimits(value);
+        public List<Usage> Month(DateOnly day) => inner.Month(day);
+        public DesktopOptions Options() => inner.Options();
+        public void SetOptions(DesktopOptions options) => inner.SetOptions(options);
+        public List<TaskEvent> Events(Guid id) => inner.Events(id);
+        public Connection? Current() => inner.Current();
+        public void SetConnection(Connection? connection) => inner.SetConnection(connection);
+        public void Begin(Guid id, Guid reviewId, Connection connection, AgentProfile? agent = null, Template template = Template.Writing, StepTag? step = null,
+            string? historyAgent = null, string? historyKey = null) =>
+            inner.Begin(id, reviewId, connection, agent, template, step, historyAgent, historyKey);
+        public bool LocalOnly() => inner.LocalOnly();
+        public void SetLocalOnly(bool enabled) => inner.SetLocalOnly(enabled);
+        public List<AgentProfile> Profiles() => inner.Profiles();
+        public void SaveProfile(AgentProfile profile) => inner.SaveProfile(profile);
+        public void RemoveProfile(Guid id, int version) => inner.RemoveProfile(id, version);
+        public void Move(Guid id, Stage from, Stage to, Failure failure = Failure.None, string? result = null, string? sourceName = null, Usage? usage = null, bool saveResult = true)
+        {
+            ResultsPassedToMove.Add(result);
+            if (ThrowOnComplete && to == Stage.Completed) throw new StorageException();
+            inner.Move(id, from, to, failure, result, sourceName, usage, saveResult);
+        }
+        public void RecordUsage(Usage usage, bool prune = false) => inner.RecordUsage(usage, prune);
+        public List<Entry> History() => inner.History();
+        public string? Result(Guid id) => inner.Result(id);
+        public void Delete(Guid id, bool includeHistory) => inner.Delete(id, includeHistory);
     }
 
     public void Dispose() => Directory.Delete(root, true);

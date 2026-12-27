@@ -1033,7 +1033,7 @@
                                 <TextBlock Text="{Binding FolderHelperFolderLabel}" VerticalAlignment="Center" Margin="8,0" AutomationProperties.LiveSetting="Polite" />
                             </WrapPanel>
                             <TextBlock Text="Goal · kept in memory only" Style="{StaticResource Heading}" />
-                            <TextBox Text="{Binding FolderHelperGoal, UpdateSourceTrigger=PropertyChanged}" MaxLength="4000" MinHeight="72" TextWrapping="Wrap" AcceptsReturn="True" AutomationProperties.Name="Folder Helper goal" IsEnabled="{Binding FolderHelperEditable}" />
+                            <TextBox Text="{Binding FolderHelperGoal, UpdateSourceTrigger=PropertyChanged}" MaxLength="2000" MinHeight="72" TextWrapping="Wrap" AcceptsReturn="True" AutomationProperties.Name="Folder Helper goal" IsEnabled="{Binding FolderHelperEditable}" />
                             <TextBlock Text="One approved run can make at most 10 local model calls, read at most 64 KiB total, and runs for no more than 3 minutes. Each call is subject to the daily call limit. Large or skipped content is reported." TextWrapping="Wrap" Margin="0,8,0,4" />
                             <CheckBox Content="I approve this local Folder Helper run, including the goal and read-only access to the selected folder." IsChecked="{Binding FolderHelperConsent, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding FolderHelperEditable}" AutomationProperties.Name="Approve Folder Helper run" Margin="0,6,0,8" />
                             <WrapPanel>

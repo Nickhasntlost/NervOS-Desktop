@@ -25,10 +25,8 @@ internal sealed partial class TaskManager
             if (!approved) return Task.FromResult(new Reply(Failure.Stale));
             if (state.Stopping || folderFiles == null) return Task.FromResult(new Reply(Failure.Unavailable));
             if (activeFolderHelper != null) return Task.FromResult(new Reply(Failure.Overloaded));
-            if (string.IsNullOrWhiteSpace(selectedFolder) || string.IsNullOrWhiteSpace(goal) ||
-                goal.Length > FolderHelperProtocol.MaxGoalCharacters || !Review.IsPlainText(goal) ||
-                Encoding.UTF8.GetByteCount(goal) > 2500)
-                return Task.FromResult(new Reply(Failure.Limit, "Enter a plain-text goal of at most 4,000 characters and 2,500 UTF-8 bytes."));
+            if (string.IsNullOrWhiteSpace(selectedFolder) || !FolderHelperProtocol.IsValidGoal(goal))
+                return Task.FromResult(new Reply(Failure.Limit, $"Enter a plain-text goal of at most {FolderHelperProtocol.MaxGoalCharacters:N0} characters and {FolderHelperProtocol.MaxGoalBytes:N0} UTF-8 bytes."));
             if (!model.Local || !models.LocalModels.Contains(model) || models.Authority(model) is not { } connection)
                 return Task.FromResult(new Reply(Failure.LocalUnverified, "Choose a currently verified local Ollama model. Folder Helper never uses cloud models."));
             if (toolManager.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderList) == ToolPermission.Denied ||
@@ -103,7 +101,7 @@ internal sealed partial class TaskManager
                 ?? new Usage(day, AgentKeys.FolderHelper);
             work.Meter = existing.Start(local: true);
             work.Rates = Policy;
-            store.RecordUsage(work.Meter);
+            store.RecordUsage(work.Meter, prune: true);
             work.FolderModelCalls++;
         }
 
@@ -115,7 +113,7 @@ internal sealed partial class TaskManager
                 if (work.Meter != null)
                 {
                     work.Meter = work.Meter.Finish(local: true, work.Rates, response.Usage);
-                    store.RecordUsage(work.Meter);
+                    store.RecordUsage(work.Meter, prune: true);
                 }
             }
         }
