@@ -31,6 +31,15 @@ public partial class MainWindow
         Part<Border>("Side").Width = rail ? 60 : width >= 1120 ? 208 : 168;
         Part<TextBlock>("Brand").Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
         Part<Button>("Expand").Visibility = small ? Visibility.Visible : Visibility.Collapsed;
+        SyncFolderChatViewport();
+    }
+    private void SyncFolderChatViewport()
+    {
+        if (!Tabs.IsLoaded || FolderHelperPanel == null) return;
+        var page = Page;
+        var active = MyAgents.IsSelected && FolderHelperPanel.Visibility == Visibility.Visible;
+        page.VerticalScrollBarVisibility = active ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+        FolderHelperPanel.Height = active ? Math.Max(260, page.ActualHeight - 42) : double.NaN;
     }
 
     internal void ShellKeys(object sender, KeyEventArgs e)
@@ -90,7 +99,7 @@ public partial class MainWindow
     }
 
     private double directoryOffset;
-    private void SwitchPanel(StackPanel panel)
+    private void SwitchPanel(FrameworkElement panel)
     {
         if ((panel == ProfilePanel || panel == OrganizerPanel || panel == StepsPanel || panel == CompanionPanel || panel == ExternalPanel || panel == ManagerPanel || panel == MonitorPanel) && MyAgents.IsSelected && TaskPanel.IsVisible) Writing.Navigate(false);
         if (CompanionPanel.IsVisible && panel != CompanionPanel) { PairCode.Clear(); Writing.EditAppText(); }
@@ -98,13 +107,19 @@ public partial class MainWindow
         if (StepsPanel.IsVisible && panel != StepsPanel) Writing.StepConsent = false;
         if (MyAgents.IsSelected && DirectoryPanel.IsVisible) directoryOffset = Page.VerticalOffset;
         if (SharePanel.Visibility == Visibility.Visible && panel != SharePanel) Writing.ClearShare();
-        foreach (var view in new[] { DirectoryPanel, CatalogPanel, VersionPanel, SharePanel, ToolPanel, FolderHelperPanel, OrganizerPanel, StepsPanel, ExternalPanel, ManagerPanel, ProfilePanel, CompanionPanel, MonitorPanel, ChatPanel, TaskPanel })
+        foreach (FrameworkElement view in new FrameworkElement[] { DirectoryPanel, CatalogPanel, VersionPanel, SharePanel, ToolPanel, FolderHelperPanel, OrganizerPanel, StepsPanel, ExternalPanel, ManagerPanel, ProfilePanel, CompanionPanel, MonitorPanel, ChatPanel, TaskPanel })
             view.Visibility = view == panel ? Visibility.Visible : Visibility.Collapsed;
         MyAgents.IsSelected = true;
         if (panel == DirectoryPanel) RefreshCards();
+        SyncFolderChatViewport();
         if (Tabs.IsLoaded) Dispatcher.InvokeAsync(() =>
         {
-            if (MyAgents.IsSelected && panel.IsVisible) Page.ScrollToVerticalOffset(panel == DirectoryPanel ? directoryOffset : 0);
+            SyncFolderChatViewport();
+            if (MyAgents.IsSelected && panel.IsVisible)
+            {
+                if (panel == FolderHelperPanel) FolderChatScroll.ScrollToEnd();
+                else Page.ScrollToVerticalOffset(panel == DirectoryPanel ? directoryOffset : 0);
+            }
         }, DispatcherPriority.Loaded);
     }
     private void DirectoryBack(object sender, RoutedEventArgs e)

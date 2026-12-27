@@ -12,6 +12,40 @@ public sealed record FolderHelperTurn(Guid? TaskId, string Question, bool Active
     public bool HasSteps => Steps.Count > 0;
     public bool HasAnswer => !string.IsNullOrEmpty(FinalAnswer);
     public bool ShowMessage => !HasAnswer && !string.IsNullOrEmpty(Message);
+    public bool ShowStatusBadge => Active || !HasAnswer;
+    public string AnswerBody => SplitAnswer(FinalAnswer).Body;
+    public string FilesReadLabel => SplitAnswer(FinalAnswer).FilesRead;
+    public bool HasFilesRead => FilesReadLabel.Length > 0;
+    public IReadOnlyList<FolderHelperStep> DisplaySteps =>
+        HasAnswer ? Steps.Where(step => step.Action != "Finish").ToArray() : Steps;
+    public bool HasDisplaySteps => DisplaySteps.Count > 0;
+    public bool ExpandSteps => Active || DisplaySteps.Any(step => step.Action is "Context notice" or "Invalid model reply");
+    public string StepsLabel
+    {
+        get
+        {
+            var items = DisplaySteps;
+            if (items.Count == 0) return "";
+            var actions = string.Join(", ", items.Select(step => step.Action).Distinct());
+            return $"{items.Count} {(items.Count == 1 ? "step" : "steps")} · {actions}";
+        }
+    }
+
+    private static (string Body, string FilesRead) SplitAnswer(string? finalAnswer)
+    {
+        if (string.IsNullOrEmpty(finalAnswer)) return ("", "");
+        const string marker = "\n\nFiles read:";
+        var index = finalAnswer.LastIndexOf(marker, StringComparison.Ordinal);
+        if (index < 0) return (finalAnswer, "");
+        var body = finalAnswer[..index].TrimEnd();
+        var raw = finalAnswer[(index + marker.Length)..].Trim();
+        if (raw.Equals("none", StringComparison.OrdinalIgnoreCase)) return (body, "Files read: none");
+        var files = raw.Split('\n')
+            .Select(line => line.Trim().TrimStart('-').Trim())
+            .Where(line => line.Length > 0)
+            .ToArray();
+        return (body, files.Length == 0 ? "Files read: none" : "Files read: " + string.Join(", ", files));
+    }
 }
 
 public sealed partial class WritingViewModel
@@ -24,12 +58,36 @@ public sealed partial class WritingViewModel
     private Destination? folderHelperApprovedModel;
     private Connection? folderHelperApprovedNumesConnection;
     private string folderHelperMessage = "";
+    private bool folderHelperSetupOpen = true;
     private readonly List<FolderHelperTurn> folderHelperTurns = [];
     private Guid? activeFolderTurnId;
 
     public FolderHelperSnapshot FolderHelperState { get; set; } = new(null, false, "No Folder Helper run", "", null, Array.Empty<FolderHelperStep>());
     public IReadOnlyList<FolderHelperTurn> FolderHelperTurns => folderHelperTurns.ToArray();
     public bool HasFolderHelperTurns => folderHelperTurns.Count > 0;
+    public bool EmptyFolderHelperTurns => folderHelperTurns.Count == 0;
+    public bool FolderHelperSetupOpen
+    {
+        get => folderHelperSetupOpen || string.IsNullOrWhiteSpace(folderHelperPath) || folderHelperModel == null;
+        set { folderHelperSetupOpen = value; Refresh(); }
+    }
+    public string FolderHelperSetupToggleLabel => FolderHelperSetupOpen ? "Hide setup" : "Setup";
+    public string FolderHelperNotActiveLabel => FolderHelperActive ? "Stop" : "Send";
+    public bool FolderHelperNotActive => !FolderHelperActive;
+    public string FolderHelperHeaderContext
+    {
+        get
+        {
+            var model = folderHelperModel == null ? "No model" : folderHelperModel.Provider == Provider.Numes ? "Numes" : folderHelperModel.Model;
+            return $"{FolderHelperFolderLabel} · {model}";
+        }
+    }
+    public bool FolderHelperHasErrorNotice => folderHelperMessage.Length > 0;
+    public string FolderHelperComposerHint => folderHelperMessage.Length > 0
+        ? folderHelperMessage
+        : FolderHelperApprovedForChat
+            ? $"Memory-only · 10 steps / 64 KiB / 3 min · Enter to send, Shift+Enter for new line"
+            : "Pick a folder and model, then approve once for this chat · Memory-only";
     public IReadOnlyList<Destination> FolderHelperModels =>
         !session.Models.LocalOnly && session.Models.Connected &&
         session.Models.Connection?.Target is { Provider: Provider.Numes } numes && session.Models.CanUse(numes)
@@ -263,6 +321,7 @@ public sealed partial class WritingViewModel
                 FolderHelperState = snapshot;
                 FolderHelperMessage = "";
                 folderHelperGoal = "";
+                folderHelperSetupOpen = false;
             }
         }
         catch (StorageException) { FolderHelperMessage = Explain(Failure.Storage); }
@@ -279,6 +338,12 @@ public sealed partial class WritingViewModel
     {
         if (!FolderHelperEditable) return;
         ResetFolderHelperChat();
+        Refresh();
+    }
+
+    public void ToggleFolderHelperSetup()
+    {
+        folderHelperSetupOpen = !FolderHelperSetupOpen;
         Refresh();
     }
 

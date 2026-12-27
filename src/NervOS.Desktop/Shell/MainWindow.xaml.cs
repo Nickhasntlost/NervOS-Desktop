@@ -32,12 +32,24 @@ public partial class MainWindow : Window
         RefreshCards();
     }
 
+    private (int Turns, int Steps, bool HasAnswer) lastFolderScrollState;
     private void RefreshDirectory(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
         if (args.PropertyName != null) return;
         if (MyAgents.IsSelected && !TaskPanel.IsVisible) RefreshCards();
         LayoutReader();
         ResumeActivation();
+        SyncFolderChatViewport();
+        ScrollFolderChatIfUpdated();
+    }
+    private void ScrollFolderChatIfUpdated()
+    {
+        if (!MyAgents.IsSelected || !FolderHelperPanel.IsVisible || FolderChatScroll == null) return;
+        var turns = Writing.FolderHelperTurns;
+        var state = (turns.Count, turns.Sum(t => t.Steps.Count), turns.LastOrDefault()?.HasAnswer == true);
+        if (state == lastFolderScrollState) return;
+        lastFolderScrollState = state;
+        if (state.Item1 > 0) Dispatcher.InvokeAsync(FolderChatScroll.ScrollToEnd, System.Windows.Threading.DispatcherPriority.Background);
     }
 
     private void SystemSettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
@@ -110,6 +122,7 @@ public partial class MainWindow : Window
         if (Plugins != null && e.RemovedItems.Contains(Plugins)) Writing.ClearMail(true);
         if (!MyAgents.IsSelected && CompanionPanel?.Visibility == Visibility.Visible) Writing.EditAppText();
         if (MyAgents.IsSelected) RefreshCards();
+        SyncFolderChatViewport();
         Writing.Navigate(MyAgents.IsSelected && (TaskPanel?.Visibility == Visibility.Visible || ChatPanel?.Visibility == Visibility.Visible));
         if (Tabs?.IsLoaded == true) Page.ScrollToTop();
     }
@@ -256,6 +269,7 @@ public partial class MainWindow : Window
         e.Handled = true;
         if (Writing.FolderHelperCanStart) await Writing.StartFolderHelperAsync();
     }
+    private void ToggleFolderHelperSetup(object sender, RoutedEventArgs e) => Writing.ToggleFolderHelperSetup();
     private void CancelFolderHelper(object sender, RoutedEventArgs e) => Writing.CancelFolderHelper();
     private void NewFolderHelperChat(object sender, RoutedEventArgs e) => Writing.NewFolderHelperChat();
     private void DismissFolderHelper(object sender, RoutedEventArgs e) => Writing.DismissFolderHelper();

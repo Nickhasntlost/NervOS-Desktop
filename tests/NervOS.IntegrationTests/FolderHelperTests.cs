@@ -806,6 +806,32 @@ public sealed class FolderHelperTests : IDisposable
         Assert.False(vm.FolderHelperApprovedForChat);
     }
 
+    [Fact]
+    public void TurnPresentationSplitsAnswerAndFilesReadAndHidesDuplicateFinishStep()
+    {
+        var steps = new[]
+        {
+            new FolderHelperStep(1, "list_files", "Listed 1 eligible file."),
+            new FolderHelperStep(2, "Finish", "Hello!\n\nFiles read:\n- notes.txt\n- readme.md")
+        };
+        var completed = new FolderHelperTurn(Guid.NewGuid(), "hi", Active: false, "Completed", "",
+            "Hello!\n\nFiles read:\n- notes.txt\n- readme.md", steps);
+
+        Assert.Equal("Hello!", completed.AnswerBody);
+        Assert.Equal("Files read: notes.txt, readme.md", completed.FilesReadLabel);
+        Assert.False(completed.ShowStatusBadge);
+        Assert.Single(completed.DisplaySteps);
+        Assert.Equal("1 step · list_files", completed.StepsLabel);
+        Assert.False(completed.ExpandSteps);
+
+        var directFinish = new FolderHelperTurn(Guid.NewGuid(), "hi", Active: false, "Completed", "",
+            "Hi! How can I help you today?\n\nFiles read: none",
+            [new FolderHelperStep(1, "Finish", "Hi! How can I help you today?\n\nFiles read: none")]);
+        Assert.Equal("Hi! How can I help you today?", directFinish.AnswerBody);
+        Assert.Equal("Files read: none", directFinish.FilesReadLabel);
+        Assert.False(directFinish.HasDisplaySteps);
+    }
+
     private sealed class ScriptedCloud(Func<string, Review, CancellationToken, Task<Reply>> script) : ICloud
     {
         private int submissions;
