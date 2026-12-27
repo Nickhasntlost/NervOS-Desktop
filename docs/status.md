@@ -1,6 +1,6 @@
 # NervOS Desktop | Verified state
 
-**Folder Helper chat implemented on `feat/folder-helper-chat` (Numes on `feat/folder-helper-numes`, baseline on `feat/folder-helper`).** Accessible from Home, My Agents, and Tools. Supports memory-only multi-turn chat with per-`(folder, model)` approval disclosing follow-up resending, oldest-first history trimming within limits, **New chat**, reset on folder/model change, approval revocation on local-only or Numes disconnect, and `Enter` / `Shift+Enter`. Verified with fake models/servers; live Ollama and live Numes interoperability remain unverified.
+**Folder Helper search & multi-format support on `feat/folder-helper-search` (chat UI on `feat/folder-helper-chat`, Numes on `feat/folder-helper-numes`).** Adds paged `list_files`, `search_files` (names and contents), chunked `read_file`, PDF/DOCX/code support (scanned PDFs reported as not checked), secret-file skipping (including `appsettings*.json` and `*.tfvars`), inline secret masking, raised Numes limits (100 KB/call, 400 KB/turn, 64 KiB chunk, 256 KiB reads, 5 min/turn; Ollama limits unchanged), non-fatal shortening with `Not checked` coverage summary, plain-word step labels, and updated approval disclosures. Verified with fake models/servers.
 
 **E10 Plugins and native Gmail implemented in source.** [Setup and use](plugins.md) · [Verification](#e10-plugins). Google Desktop registration required. Live Google access unverified.
 

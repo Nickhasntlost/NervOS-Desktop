@@ -6,6 +6,8 @@ using NervOS.Core.Writing;
 
 namespace NervOS.Desktop.Shell;
 
+public sealed record FolderHelperDisplayStep(int Number, string Label, string Detail);
+
 public sealed record FolderHelperTurn(Guid? TaskId, string Question, bool Active, string Status,
     string Message, string? FinalAnswer, IReadOnlyList<FolderHelperStep> Steps)
 {
@@ -16,35 +18,65 @@ public sealed record FolderHelperTurn(Guid? TaskId, string Question, bool Active
     public string AnswerBody => SplitAnswer(FinalAnswer).Body;
     public string FilesReadLabel => SplitAnswer(FinalAnswer).FilesRead;
     public bool HasFilesRead => FilesReadLabel.Length > 0;
-    public IReadOnlyList<FolderHelperStep> DisplaySteps =>
-        HasAnswer ? Steps.Where(step => step.Action != "Finish").ToArray() : Steps;
+    public string NotCheckedLabel => SplitAnswer(FinalAnswer).NotChecked;
+    public bool HasNotChecked => NotCheckedLabel.Length > 0;
+    public IReadOnlyList<FolderHelperDisplayStep> DisplaySteps =>
+        (HasAnswer ? Steps.Where(step => step.Action != "Finish") : Steps)
+        .Select(step => new FolderHelperDisplayStep(step.Number, FriendlyAction(step.Action), step.Detail))
+        .ToArray();
     public bool HasDisplaySteps => DisplaySteps.Count > 0;
-    public bool ExpandSteps => Active || DisplaySteps.Any(step => step.Action is "Context notice" or "Invalid model reply");
+    public bool ExpandSteps => Active || Steps.Any(step => step.Action is "Context notice" or "Invalid model reply");
     public string StepsLabel
     {
         get
         {
             var items = DisplaySteps;
             if (items.Count == 0) return "";
-            var actions = string.Join(", ", items.Select(step => step.Action).Distinct());
+            var actions = string.Join(", ", items.Select(step => step.Label).Distinct());
             return $"{items.Count} {(items.Count == 1 ? "step" : "steps")} · {actions}";
         }
     }
 
-    private static (string Body, string FilesRead) SplitAnswer(string? finalAnswer)
+    public static string FriendlyAction(string action) => action switch
     {
-        if (string.IsNullOrEmpty(finalAnswer)) return ("", "");
+        "list_files" => "Listed files",
+        "search_files" => "Searched files",
+        "read_file" => "Read file",
+        "Finish" => "Finished",
+        "Context notice" => "Trimmed to fit",
+        "Invalid model reply" => "Invalid reply",
+        _ => action
+    };
+
+    private static (string Body, string FilesRead, string NotChecked) SplitAnswer(string? finalAnswer)
+    {
+        if (string.IsNullOrEmpty(finalAnswer)) return ("", "", "");
+        var body = finalAnswer;
+        var notChecked = "";
+        const string notCheckedMarker = "\n\nNot checked:\n";
+        var ncIndex = body.LastIndexOf(notCheckedMarker, StringComparison.Ordinal);
+        if (ncIndex >= 0)
+        {
+            var ncLines = body[(ncIndex + notCheckedMarker.Length)..]
+                .Split('\n')
+                .Select(line => line.Trim().TrimStart('-').Trim())
+                .Where(line => line.Length > 0)
+                .ToArray();
+            notChecked = ncLines.Length == 0 ? "" : "Not checked: " + string.Join("; ", ncLines);
+            body = body[..ncIndex];
+        }
+
         const string marker = "\n\nFiles read:";
-        var index = finalAnswer.LastIndexOf(marker, StringComparison.Ordinal);
-        if (index < 0) return (finalAnswer, "");
-        var body = finalAnswer[..index].TrimEnd();
-        var raw = finalAnswer[(index + marker.Length)..].Trim();
-        if (raw.Equals("none", StringComparison.OrdinalIgnoreCase)) return (body, "Files read: none");
+        var index = body.LastIndexOf(marker, StringComparison.Ordinal);
+        if (index < 0) return (body.TrimEnd(), "", notChecked);
+        var text = body[..index].TrimEnd();
+        var raw = body[(index + marker.Length)..].Trim();
+        if (raw.Equals("none", StringComparison.OrdinalIgnoreCase)) return (text, "Files read: none", notChecked);
         var files = raw.Split('\n')
             .Select(line => line.Trim().TrimStart('-').Trim())
             .Where(line => line.Length > 0)
             .ToArray();
-        return (body, files.Length == 0 ? "Files read: none" : "Files read: " + string.Join(", ", files));
+        return (text, files.Length == 0 ? "Files read: none" : "Files read: " + string.Join(", ", files), notChecked);
     }
 }
 
@@ -83,11 +115,17 @@ public sealed partial class WritingViewModel
         }
     }
     public bool FolderHelperHasErrorNotice => folderHelperMessage.Length > 0;
-    public string FolderHelperComposerHint => folderHelperMessage.Length > 0
-        ? folderHelperMessage
-        : FolderHelperApprovedForChat
-            ? $"Memory-only · 10 steps / 64 KiB / 3 min · Enter to send, Shift+Enter for new line"
-            : "Pick a folder and model, then approve once for this chat · Memory-only";
+    public string FolderHelperComposerHint
+    {
+        get
+        {
+            if (folderHelperMessage.Length > 0) return folderHelperMessage;
+            if (!FolderHelperApprovedForChat)
+                return "Pick a folder and model, then approve once for this chat · Memory-only";
+            var limits = folderHelperModel == null ? FolderHelperLimits.Ollama : FolderHelperLimits.For(folderHelperModel);
+            return $"Memory-only · 10 steps / {limits.MaxTotalReadBytes / 1024} KiB / {limits.MaxDuration.TotalMinutes:0} min · Enter to send, Shift+Enter for new line";
+        }
+    }
     public IReadOnlyList<Destination> FolderHelperModels =>
         !session.Models.LocalOnly && session.Models.Connected &&
         session.Models.Connection?.Target is { Provider: Provider.Numes } numes && session.Models.CanUse(numes)
@@ -95,12 +133,12 @@ public sealed partial class WritingViewModel
             : session.Models.LocalModels;
     public bool FolderHelperSelectedIsNumes => FolderHelperModel?.Provider == Provider.Numes;
     public string FolderHelperConsentLabel => FolderHelperSelectedIsNumes
-        ? $"I approve this Folder Helper chat for the selected folder and {FolderHelperModel!.Model}. Earlier messages and the files read are sent again with follow-up questions to Numes and the model's provider with data_collection: \"deny\"."
-        : "I approve this local Folder Helper chat for the selected folder. Earlier messages and the files read are sent again with follow-up questions to this local Ollama model.";
+        ? $"I approve this Folder Helper chat for the selected folder and {FolderHelperModel!.Model}. Content from any supported file in this folder and its subfolders, along with earlier messages, may be sent to Numes and the model's provider with data_collection: \"deny\". Secret files (.env, keys, certs, appsettings*.json, *.tfvars) are skipped and obvious keys/passwords are masked."
+        : "I approve this local Folder Helper chat for the selected folder. Content from any supported file in this folder and its subfolders, along with earlier messages, may be sent to this local Ollama model. Secret files (.env, keys, certs, appsettings*.json, *.tfvars) are skipped and obvious keys/passwords are masked.";
     public string FolderHelperModelGuidance => session.Models.LocalOnly
         ? "Local-only mode is on. Numes cloud requests are blocked; choose a verified local Ollama model."
         : session.Models.Connected && session.Models.Connection?.Target.Provider == Provider.Numes
-            ? "Numes is connected. Your questions, earlier messages, and the files read are sent to Numes and the model's provider with data_collection: \"deny\"."
+            ? "Numes is connected (100 KB/call, 256 KiB reads, 5 min/turn). Content from supported files in this folder and subfolders may be sent to Numes and the model's provider with data_collection: \"deny\"."
             : "Add your Numes API key in Settings → Cloud connection to use deepseek/deepseek-v4.1-flash:free, or check local Ollama models.";
     public IReadOnlyList<FolderHelperStep> FolderHelperSteps => FolderHelperState.Steps;
     public bool HasFolderHelperSteps => FolderHelperState.Steps.Count > 0;
@@ -194,7 +232,7 @@ public sealed partial class WritingViewModel
         }
     }
     public string FolderHelperPermissionSummary =>
-        $"List files: {session.Tools.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderList)} · Read files: {session.Tools.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderRead)}";
+        $"List: {session.Tools.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderList)} · Search: {session.Tools.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderSearch)} · Read: {session.Tools.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderRead)}";
 
     private void ClearFolderHelperApproval()
     {
@@ -240,8 +278,9 @@ public sealed partial class WritingViewModel
     {
         if (!FolderHelperEditable) return;
         var list = session.Tools.SetPermission(ToolAgent.FolderHelper, ToolRegistry.FolderList, permission);
+        var search = session.Tools.SetPermission(ToolAgent.FolderHelper, ToolRegistry.FolderSearch, permission);
         var read = session.Tools.SetPermission(ToolAgent.FolderHelper, ToolRegistry.FolderRead, permission);
-        FolderHelperMessage = list && read ? $"Folder Helper read permissions set to {permission}." : "Folder Helper permissions could not be changed.";
+        FolderHelperMessage = list && search && read ? $"Folder Helper read permissions set to {permission}." : "Folder Helper permissions could not be changed.";
         Refresh();
     }
 

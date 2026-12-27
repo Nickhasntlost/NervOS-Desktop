@@ -734,7 +734,7 @@
                             </Border>
                             <StackPanel Margin="0,0,12,0">
                                 <TextBlock Style="{StaticResource Strong}" Text="Folder Helper" FontSize="16" />
-                                <TextBlock Text="Chat read-only with .txt and .md files in one folder using Ollama or Numes." TextWrapping="Wrap" />
+                                <TextBlock Text="Chat read-only with files (text, code, PDF, DOCX) in one folder and its subfolders using Ollama or Numes." TextWrapping="Wrap" />
                                 <TextBlock Text="Built-in   ·   Memory-only   ·   Read-only" Margin="0,4,0,0" FontSize="13" />
                             </StackPanel>
                         </DockPanel>
@@ -1071,7 +1071,7 @@
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE8F2;" FontSize="20" HorizontalAlignment="Center" />
                                 </Border>
                                 <TextBlock Text="Ask anything about your folder" Style="{StaticResource Heading}" HorizontalAlignment="Center" TextAlignment="Center" />
-                                <TextBlock Text="Read-only for .txt and .md files. Earlier messages stay in memory only until you click New chat or exit." TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="440" />
+                                <TextBlock Text="Read-only for text, code, PDF, and DOCX files (secret files skipped). Chat stays in memory only until you click New chat or exit." TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="440" />
                             </StackPanel>
                             <ItemsControl ItemsSource="{Binding FolderHelperTurns}">
                                 <ItemsControl.ItemTemplate>
@@ -1087,6 +1087,7 @@
                                                 </StackPanel>
                                                 <TextBox Text="{Binding AnswerBody, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="0" MaxHeight="Infinity" VerticalScrollBarVisibility="Disabled" Foreground="{DynamicResource Ink}" AutomationProperties.Name="Folder Helper answer" Visibility="{Binding HasAnswer, Converter={StaticResource Show}}" />
                                                 <TextBlock Text="{Binding FilesReadLabel}" FontSize="12" Margin="0,6,0,0" Visibility="{Binding HasFilesRead, Converter={StaticResource Show}}" />
+                                                <TextBlock Text="{Binding NotCheckedLabel}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="{Binding HasNotChecked, Converter={StaticResource Show}}" />
                                                 <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Visibility="{Binding ShowMessage, Converter={StaticResource Show}}" Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite" />
                                                 <Expander Header="{Binding StepsLabel}" IsExpanded="{Binding ExpandSteps, Mode=OneWay}" Visibility="{Binding HasDisplaySteps, Converter={StaticResource Show}}" Foreground="{DynamicResource Muted}" Margin="0,6,0,0" FontSize="12">
                                                     <ItemsControl ItemsSource="{Binding DisplaySteps}" Margin="12,4,0,0">
@@ -1094,7 +1095,7 @@
                                                             <DataTemplate>
                                                                 <Border BorderBrush="{DynamicResource Line}" BorderThickness="2,0,0,0" Padding="10,2,0,2" Margin="0,4,0,4">
                                                                     <StackPanel>
-                                                                        <TextBlock Style="{StaticResource Strong}" FontSize="12"><Run Text="Step " /><Run Text="{Binding Number}" /><Run Text=" · " /><Run Text="{Binding Action}" /></TextBlock>
+                                                                        <TextBlock Style="{StaticResource Strong}" FontSize="12"><Run Text="Step " /><Run Text="{Binding Number}" /><Run Text=" · " /><Run Text="{Binding Label}" /></TextBlock>
                                                                         <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" FontSize="12" />
                                                                     </StackPanel>
                                                                 </Border>

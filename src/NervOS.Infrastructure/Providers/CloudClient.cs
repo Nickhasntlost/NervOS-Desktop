@@ -88,7 +88,7 @@ public sealed class CloudClient : ICloud, IDisposable
                     max_output_tokens = Review.MaxOutputTokens,
                     store = false
                 });
-                await request.Content.LoadIntoBufferAsync(200_000, token).ConfigureAwait(false);
+                await request.Content.LoadIntoBufferAsync(numes ? 256_000 : 200_000, token).ConfigureAwait(false);
             }
 
             using var response = await client.SendAsync(request, deadline.Token).ConfigureAwait(false);

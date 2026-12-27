@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.IO.Compression;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
@@ -97,7 +98,7 @@ public sealed class FolderHelperTests : IDisposable
         var outside = Path.Combine(DataRoot, "outside.txt");
         File.WriteAllText(outside, "outside marker");
         File.WriteAllText(Path.Combine(SelectedFolder, "inside.md"), "inside marker");
-        File.WriteAllText(Path.Combine(SelectedFolder, "skip.csv"), "not eligible");
+        File.WriteAllText(Path.Combine(SelectedFolder, "skip.exe"), "not eligible");
 
         Assert.Throws<FolderAccessException>(() => files.Read(SelectedFolder, "..\\outside.txt"));
         var listing = files.List(SelectedFolder);
@@ -188,9 +189,9 @@ public sealed class FolderHelperTests : IDisposable
             .WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.True(reply.Failure == Failure.None, reply.Text ?? engine.FolderHelper.Snapshot.Message);
-        Assert.Contains("Observation truncated", local.Reviews[2].Text);
+        Assert.Contains("shortened", local.Reviews[2].Text, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Context notice", engine.FolderHelper.Snapshot.Steps.Select(step => step.Action));
-        Assert.Contains("omitted to fit", engine.FolderHelper.Snapshot.Steps.Single(step => step.Action == "Context notice").Detail);
+        Assert.Contains("shortened to fit", engine.FolderHelper.Snapshot.Steps.Single(step => step.Action == "Context notice").Detail);
     }
 
     [Fact]
@@ -437,14 +438,17 @@ public sealed class FolderHelperTests : IDisposable
             File.WriteAllText(Path.Combine(SelectedFolder, $"f{i}.txt"), new string((char)('a' + i), FolderHelperProtocol.MaxFileBytes));
 
         ScriptedLocal? local = null;
-        local = new ScriptedLocal((_, _) => Task.FromResult(new Reply(Failure.None, $"{{\"action\":\"read_file\",\"path\":\"f{local!.Calls}.txt\"}}")));
+        local = new ScriptedLocal((_, _) => Task.FromResult(local!.Calls <= 5
+            ? new Reply(Failure.None, $"{{\"action\":\"read_file\",\"path\":\"f{local.Calls}.txt\"}}")
+            : new Reply(Failure.None, "{\"action\":\"finish\",\"message\":\"Stopped at read budget.\"}")));
         var engine = Engine(local);
         var reply = await engine.FolderHelper.StartAsync(SelectedFolder, "Read all five files.", Model, true)
             .WaitAsync(TimeSpan.FromSeconds(10));
 
-        Assert.Equal(Failure.Limit, reply.Failure);
-        Assert.Contains("total file-read limit", reply.Text, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(5, local.Calls);
+        Assert.Equal(Failure.None, reply.Failure);
+        Assert.Contains("Not checked:", reply.Text);
+        Assert.Contains("f5.txt", reply.Text);
+        Assert.Equal(6, local.Calls);
         Assert.Equal(4, engine.FolderHelper.Snapshot.Steps.Count(step => step.Action == "read_file"));
     }
 
@@ -642,7 +646,8 @@ public sealed class FolderHelperTests : IDisposable
         Assert.True(vm.FolderHelperSelectedIsNumes);
         Assert.Contains("Numes", vm.FolderHelperConsentLabel);
         Assert.Contains("model's provider", vm.FolderHelperConsentLabel);
-        Assert.Contains("Earlier messages", vm.FolderHelperConsentLabel);
+        Assert.Contains("any supported file in this folder and its subfolders", vm.FolderHelperConsentLabel);
+        Assert.Contains("earlier messages", vm.FolderHelperConsentLabel, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("data_collection: \"deny\"", vm.FolderHelperConsentLabel);
 
         Assert.Equal(Failure.None, await engine.Models.ConnectAsync(Destination.Supported[0], "synthetic-openai-key", false, default));
@@ -718,7 +723,8 @@ public sealed class FolderHelperTests : IDisposable
         vm.ChooseFolderForHelper(SelectedFolder);
         vm.FolderHelperModel = Model;
         Assert.True(vm.FolderHelperNeedsApproval);
-        Assert.Contains("Earlier messages", vm.FolderHelperConsentLabel);
+        Assert.Contains("earlier messages", vm.FolderHelperConsentLabel, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("subfolders", vm.FolderHelperConsentLabel, StringComparison.OrdinalIgnoreCase);
 
         vm.FolderHelperConsent = true;
         Assert.True(vm.FolderHelperApprovedForChat);
@@ -821,8 +827,21 @@ public sealed class FolderHelperTests : IDisposable
         Assert.Equal("Files read: notes.txt, readme.md", completed.FilesReadLabel);
         Assert.False(completed.ShowStatusBadge);
         Assert.Single(completed.DisplaySteps);
-        Assert.Equal("1 step · list_files", completed.StepsLabel);
+        Assert.Equal("1 step · Listed files", completed.StepsLabel);
         Assert.False(completed.ExpandSteps);
+        Assert.Equal("Searched files", FolderHelperTurn.FriendlyAction("search_files"));
+        Assert.Equal("Read file", FolderHelperTurn.FriendlyAction("read_file"));
+        Assert.Equal("Trimmed to fit", FolderHelperTurn.FriendlyAction("Context notice"));
+        Assert.Equal("Invalid reply", FolderHelperTurn.FriendlyAction("Invalid model reply"));
+        Assert.Equal("Finished", FolderHelperTurn.FriendlyAction("Finish"));
+
+        var withNotChecked = new FolderHelperTurn(Guid.NewGuid(), "check", Active: false, "Completed", "",
+            "Summary.\n\nFiles read:\n- a.txt\n\nNot checked:\n- scan.pdf (Scanned PDF: no readable text)",
+            []);
+        Assert.Equal("Summary.", withNotChecked.AnswerBody);
+        Assert.Equal("Files read: a.txt", withNotChecked.FilesReadLabel);
+        Assert.Equal("Not checked: scan.pdf (Scanned PDF: no readable text)", withNotChecked.NotCheckedLabel);
+        Assert.True(withNotChecked.HasNotChecked);
 
         var directFinish = new FolderHelperTurn(Guid.NewGuid(), "hi", Active: false, "Completed", "",
             "Hi! How can I help you today?\n\nFiles read: none",
@@ -830,6 +849,247 @@ public sealed class FolderHelperTests : IDisposable
         Assert.Equal("Hi! How can I help you today?", directFinish.AnswerBody);
         Assert.Equal("Files read: none", directFinish.FilesReadLabel);
         Assert.False(directFinish.HasDisplaySteps);
+    }
+
+    [Fact]
+    public async Task DocsSizedListingWithNumesDoesNotStopWithContextLimit()
+    {
+        var docs = Path.Combine(SelectedFolder, "docs-fixture");
+        var decisions = Path.Combine(docs, "decisions");
+        Directory.CreateDirectory(decisions);
+        for (var i = 1; i <= 29; i++)
+            File.WriteAllText(Path.Combine(docs, $"guide-document-name-{i:00}.md"), $"# Guide {i}\nContent {i}.");
+        for (var i = 1; i <= 25; i++)
+            File.WriteAllText(Path.Combine(decisions, $"{i:0000}-decision-record-title.md"), $"# Decision {i}\nNotes {i}.");
+
+        var fakeCloud = new ScriptedCloud((_, review, _) =>
+            review.Text.Contains("guide-document-name-01.md")
+                ? Task.FromResult(new Reply(Failure.None, "{\"action\":\"finish\",\"message\":\"Contains 54 markdown docs.\"}"))
+                : Task.FromResult(new Reply(Failure.None, "{\"action\":\"list_files\"}")));
+        var engine = new AgentEngine(new WritingStore(DataRoot), new WindowsCredentials(DataRoot), fakeCloud,
+            new ScriptedLocal((_, _) => Task.FromResult(new Reply(Failure.LocalUnavailable))),
+            folderFiles: new LocalDocuments(DataRoot));
+        Assert.Equal(Failure.None, engine.Restore());
+        Assert.Equal(Failure.None, await engine.Models.ConnectAsync(Destination.NumesFree, "synthetic-numes-test-key", false, default));
+
+        var reply = await engine.FolderHelper.StartAsync(docs, "what this folder contains", Destination.NumesFree, approved: true)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.True(reply.Failure == Failure.None, reply.Text);
+        Assert.Contains("Contains 54 markdown docs.", reply.Text);
+        Assert.Equal(2, fakeCloud.Submissions);
+    }
+
+    [Fact]
+    public void NumesAndOllamaKeepSeparateLimitsIncludingFiveMinuteTimeout()
+    {
+        var ollama = FolderHelperLimits.For(Model);
+        var numes = FolderHelperLimits.For(Destination.NumesFree);
+
+        Assert.Equal(5_000, ollama.MaxContextBytes);
+        Assert.Equal(40_000, ollama.MaxRunInputBytes);
+        Assert.Equal(16_384, ollama.MaxFileBytes);
+        Assert.Equal(65_536, ollama.MaxTotalReadBytes);
+        Assert.Equal(TimeSpan.FromMinutes(3), ollama.MaxDuration);
+
+        Assert.Equal(100_000, numes.MaxContextBytes);
+        Assert.Equal(400_000, numes.MaxRunInputBytes);
+        Assert.Equal(65_536, numes.MaxFileBytes);
+        Assert.Equal(262_144, numes.MaxTotalReadBytes);
+        Assert.Equal(TimeSpan.FromMinutes(5), numes.MaxDuration);
+    }
+
+    [Fact]
+    public void SearchFilesFindsNamesAndContentsWithPagingAndSubpath()
+    {
+        var sub = Path.Combine(SelectedFolder, "sub");
+        Directory.CreateDirectory(sub);
+        File.WriteAllText(Path.Combine(SelectedFolder, "alpha.cs"), "class Alpha { /* needle */ }");
+        File.WriteAllText(Path.Combine(sub, "needle-guide.md"), "Some docs line.\nAnother needle here.");
+        File.WriteAllText(Path.Combine(sub, "other.txt"), "nothing matching");
+
+        var files = new LocalDocuments(DataRoot);
+        var all = files.Search(SelectedFolder, "needle", limits: FolderHelperLimits.Numes);
+        Assert.Contains(all.Hits, h => h.RelativePath == "alpha.cs" && h.MatchType == "content" && h.Line == 1);
+        Assert.Contains(all.Hits, h => h.RelativePath == "sub\\needle-guide.md" && h.MatchType == "name");
+        Assert.Contains(all.Hits, h => h.RelativePath == "sub\\needle-guide.md" && h.MatchType == "content" && h.Line == 2);
+
+        var scoped = files.Search(SelectedFolder, "needle", subpath: "sub", limits: FolderHelperLimits.Numes);
+        Assert.DoesNotContain(scoped.Hits, h => h.RelativePath == "alpha.cs");
+        Assert.NotEmpty(scoped.Hits);
+    }
+
+    [Fact]
+    public void ReadFileSupportsLargeFilesInPartsViaOffset()
+    {
+        var path = Path.Combine(SelectedFolder, "big.txt");
+        var firstHalf = new string('A', 20_000);
+        var secondHalf = new string('B', 20_000);
+        File.WriteAllText(path, firstHalf + secondHalf);
+
+        var files = new LocalDocuments(DataRoot);
+        var part1 = files.Read(SelectedFolder, "big.txt", maxBytes: 20_000, offset: 0, limits: FolderHelperLimits.Numes);
+        Assert.True(part1.HasMore);
+        Assert.Equal(firstHalf, part1.Text);
+        Assert.Equal(20_000, part1.NextOffset);
+
+        var part2 = files.Read(SelectedFolder, "big.txt", maxBytes: 20_000, offset: part1.NextOffset, limits: FolderHelperLimits.Numes);
+        Assert.False(part2.HasMore);
+        Assert.Equal(secondHalf, part2.Text);
+    }
+
+    [Fact]
+    public void ListFilesPagesLongListsWithoutStopping()
+    {
+        for (var i = 1; i <= 45; i++)
+            File.WriteAllText(Path.Combine(SelectedFolder, $"file-{i:00}.txt"), "ok");
+
+        var files = new LocalDocuments(DataRoot);
+        var page1 = files.List(SelectedFolder, page: 1, limits: FolderHelperLimits.Ollama);
+        Assert.Equal(40, page1.Items.Count);
+        Assert.Equal(45, page1.TotalMatched);
+        Assert.True(page1.HasMore);
+
+        var page2 = files.List(SelectedFolder, page: 2, limits: FolderHelperLimits.Ollama);
+        Assert.Equal(5, page2.Items.Count);
+        Assert.False(page2.HasMore);
+    }
+
+    [Fact]
+    public async Task PdfDocxAndCodeFormatsSupportedAndScannedPdfReportedNotChecked()
+    {
+        File.WriteAllBytes(Path.Combine(SelectedFolder, "readable.pdf"), CreateMinimalPdf("HELLO PDF MARKER"));
+        File.WriteAllBytes(Path.Combine(SelectedFolder, "scanned.pdf"), CreateMinimalPdf(null));
+        File.WriteAllBytes(Path.Combine(SelectedFolder, "sample.docx"), CreateMinimalDocx("HELLO DOCX MARKER"));
+        File.WriteAllText(Path.Combine(SelectedFolder, "program.cs"), "public sealed class HelloCs {}");
+
+        var files = new LocalDocuments(DataRoot);
+        var pdf = files.Read(SelectedFolder, "readable.pdf", limits: FolderHelperLimits.Numes);
+        Assert.Null(pdf.NotCheckedReason);
+        Assert.Contains("HELLO PDF MARKER", pdf.Text);
+
+        var scanned = files.Read(SelectedFolder, "scanned.pdf", limits: FolderHelperLimits.Numes);
+        Assert.Contains("Scanned PDF", scanned.NotCheckedReason);
+
+        var docx = files.Read(SelectedFolder, "sample.docx", limits: FolderHelperLimits.Numes);
+        Assert.Null(docx.NotCheckedReason);
+        Assert.Contains("HELLO DOCX MARKER", docx.Text);
+
+        var search = files.Search(SelectedFolder, "HELLO", limits: FolderHelperLimits.Numes);
+        Assert.Contains(search.Hits, h => h.RelativePath == "readable.pdf");
+        Assert.Contains(search.Hits, h => h.RelativePath == "sample.docx");
+        Assert.Contains("scanned.pdf", search.ScannedPdfs);
+
+        var step = 0;
+        var scripted = new ScriptedCloud((_, _, _) => Task.FromResult(++step switch
+        {
+            1 => new Reply(Failure.None, "{\"action\":\"read_file\",\"path\":\"scanned.pdf\"}"),
+            _ => new Reply(Failure.None, "{\"action\":\"finish\",\"message\":\"Done.\"}")
+        }));
+        var engine2 = new AgentEngine(new WritingStore(DataRoot), new WindowsCredentials(DataRoot), scripted,
+            new ScriptedLocal((_, _) => Task.FromResult(new Reply(Failure.LocalUnavailable))), folderFiles: files);
+        Assert.Equal(Failure.None, engine2.Restore());
+        Assert.Equal(Failure.None, await engine2.Models.ConnectAsync(Destination.NumesFree, "synthetic-numes-test-key", false, default));
+        var reply = await engine2.FolderHelper.StartAsync(SelectedFolder, "Check scanned pdf.", Destination.NumesFree, approved: true)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(Failure.None, reply.Failure);
+        Assert.Contains("Not checked:", reply.Text);
+        Assert.Contains("scanned.pdf", reply.Text);
+    }
+
+    [Fact]
+    public async Task SecretFilesAlwaysSkippedAndInlineSecretsRedacted()
+    {
+        File.WriteAllText(Path.Combine(SelectedFolder, ".env"), "SECRET_ENV=1");
+        File.WriteAllText(Path.Combine(SelectedFolder, ".env.local"), "SECRET_ENV_LOCAL=1");
+        File.WriteAllText(Path.Combine(SelectedFolder, "appsettings.json"), "{\"Key\":\"abc\"}");
+        File.WriteAllText(Path.Combine(SelectedFolder, "appsettings.Development.json"), "{\"Key\":\"def\"}");
+        File.WriteAllText(Path.Combine(SelectedFolder, "main.tfvars"), "token = \"abc\"");
+        File.WriteAllText(Path.Combine(SelectedFolder, "id_rsa"), "private");
+        File.WriteAllText(Path.Combine(SelectedFolder, "cert.pem"), "cert");
+        File.WriteAllText(Path.Combine(SelectedFolder, "secrets.json"), "{}");
+        File.WriteAllText(Path.Combine(SelectedFolder, "credentials.json"), "{}");
+        const string fakeKey = "sk-1234567890abcdefghijklmnop";
+        const string fakePwd = "SuperSecretPass123!";
+        File.WriteAllText(Path.Combine(SelectedFolder, "notes.txt"), $"key={fakeKey}\npassword = \"{fakePwd}\"\nnormal text");
+
+        var files = new LocalDocuments(DataRoot);
+        var listing = files.List(SelectedFolder, limits: FolderHelperLimits.Numes);
+        Assert.Equal("notes.txt", Assert.Single(listing.Items).RelativePath);
+        Assert.Equal(9, listing.SecretSkipped);
+
+        Assert.Contains("Secret file", files.Read(SelectedFolder, ".env", limits: FolderHelperLimits.Numes).NotCheckedReason);
+        Assert.Contains("Secret file", files.Read(SelectedFolder, "appsettings.json", limits: FolderHelperLimits.Numes).NotCheckedReason);
+        Assert.Contains("Secret file", files.Read(SelectedFolder, "main.tfvars", limits: FolderHelperLimits.Numes).NotCheckedReason);
+
+        var search = files.Search(SelectedFolder, "SECRET_ENV", limits: FolderHelperLimits.Numes);
+        Assert.Empty(search.Hits);
+        Assert.Equal(9, search.SecretSkipped);
+
+        var note = files.Read(SelectedFolder, "notes.txt", limits: FolderHelperLimits.Numes);
+        Assert.DoesNotContain(fakeKey, note.Text);
+        Assert.DoesNotContain(fakePwd, note.Text);
+        Assert.Contains("[REDACTED", note.Text);
+        Assert.Contains("normal text", note.Text);
+        Assert.True(note.RedactedCount >= 2);
+
+        var seenInputs = new List<string>();
+        var call = 0;
+        var fakeCloud = new ScriptedCloud((_, review, _) =>
+        {
+            seenInputs.Add(review.Text);
+            return Task.FromResult(++call switch
+            {
+                1 => new Reply(Failure.None, "{\"action\":\"read_file\",\"path\":\"notes.txt\"}"),
+                _ => new Reply(Failure.None, "{\"action\":\"finish\",\"message\":\"Read notes.\"}")
+            });
+        });
+        var engine = new AgentEngine(new WritingStore(DataRoot), new WindowsCredentials(DataRoot), fakeCloud,
+            new ScriptedLocal((_, _) => Task.FromResult(new Reply(Failure.LocalUnavailable))), folderFiles: files);
+        Assert.Equal(Failure.None, engine.Restore());
+        Assert.Equal(Failure.None, await engine.Models.ConnectAsync(Destination.NumesFree, "synthetic-numes-test-key", false, default));
+        var reply = await engine.FolderHelper.StartAsync(SelectedFolder, "Read notes.", Destination.NumesFree, approved: true)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(Failure.None, reply.Failure);
+        Assert.DoesNotContain(fakeKey, string.Join('\n', seenInputs));
+        Assert.DoesNotContain(fakePwd, string.Join('\n', seenInputs));
+    }
+
+    private static byte[] CreateMinimalPdf(string? text)
+    {
+        var content = text == null ? " " : $"BT /F1 12 Tf 72 720 Td ({text}) Tj ET";
+        var objects = new[]
+        {
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+            "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /MediaBox [0 0 612 792] /Contents 5 0 R >>\nendobj\n",
+            "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+            $"5 0 obj\n<< /Length {Encoding.ASCII.GetByteCount(content)} >>\nstream\n{content}\nendstream\nendobj\n"
+        };
+        var sb = new StringBuilder("%PDF-1.4\n");
+        var offsets = new List<int> { 0 };
+        foreach (var obj in objects)
+        {
+            offsets.Add(Encoding.ASCII.GetByteCount(sb.ToString()));
+            sb.Append(obj);
+        }
+        var xref = Encoding.ASCII.GetByteCount(sb.ToString());
+        sb.Append($"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n");
+        foreach (var offset in offsets.Skip(1)) sb.Append($"{offset:0000000000} 00000 n \n");
+        sb.Append($"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        return Encoding.ASCII.GetBytes(sb.ToString());
+    }
+
+    private static byte[] CreateMinimalDocx(string text)
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            var entry = archive.CreateEntry("word/document.xml");
+            using var writer = new StreamWriter(entry.Open(), Encoding.UTF8);
+            writer.Write($"""<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>""");
+        }
+        return stream.ToArray();
     }
 
     private sealed class ScriptedCloud(Func<string, Review, CancellationToken, Task<Reply>> script) : ICloud

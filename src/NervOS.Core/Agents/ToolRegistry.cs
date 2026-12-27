@@ -16,6 +16,7 @@ public static class ToolRegistry
     public const string Patch = "changes.review";
     public const string Extract = "documents.extract";
     public const string FolderList = "folder.list_files";
+    public const string FolderSearch = "folder.search_files";
     public const string FolderRead = "folder.read_file";
 
     public static IReadOnlyList<ToolDefinition> All { get; } = Array.AsReadOnly<ToolDefinition>([
@@ -25,8 +26,9 @@ public static class ToolRegistry
         new(Patch, "Review a code change", "Count added and removed lines in a unified diff. No code runs and no changes are applied.", true, false),
         new(External, "External tool", "The server receives the inputs below. It may change files or send data elsewhere. Only approve a server you trust.", false, false),
         new(Organize, "Move selected files", "Check each move below. Existing files will never be replaced.", false, false),
-        new(FolderList, "List selected-folder text files", "List .txt and .md files under one approved folder.", false, true),
-        new(FolderRead, "Read selected-folder text file", "Read bounded .txt and .md content under one approved folder.", false, true)
+        new(FolderList, "List selected-folder files", "List supported files under one approved folder and its subfolders.", false, true),
+        new(FolderSearch, "Search selected-folder files", "Search names and contents of supported files under one approved folder.", false, true),
+        new(FolderRead, "Read selected-folder file", "Read bounded content from supported files under one approved folder.", false, true)
     ]);
 
     public static ToolDefinition? Find(string id) => All.FirstOrDefault(t => t.Id == id);

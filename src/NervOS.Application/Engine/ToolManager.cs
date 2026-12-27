@@ -74,7 +74,7 @@ internal sealed partial class ToolManager(ExecutionState state, IAgentManager ag
         if (tool.Id == ToolRegistry.External && ((client == null && !hasGmail) || models.LocalOnly)) return null;
         if (agent.IsFolderHelper)
             return agent.Id == null && agent.Version == 0 && agent.Template == Template.Writing &&
-                (tool.Id == ToolRegistry.FolderList || tool.Id == ToolRegistry.FolderRead)
+                tool.Id is ToolRegistry.FolderList or ToolRegistry.FolderSearch or ToolRegistry.FolderRead
                 ? "Folder Helper" : null;
         if (agent.IsOrganizer || tool.Id == ToolRegistry.Organize)
             return agent == ToolAgent.Organizer && tool.Id == ToolRegistry.Organize && organizer != null ? OrganizerPolicy.Name : null;

@@ -42,14 +42,17 @@ public sealed class Review
         !text.Any(c => char.GetUnicodeCategory(c) == UnicodeCategory.Format ||
             char.IsControl(c) && c is not ('\r' or '\n' or '\t'));
 
-    public Review(Connection connection, string text, AgentProfile? agent = null, Template template = Template.Writing, string? sourceName = null, bool concise = false, AgentStep? step = null)
+    public Review(Connection connection, string text, AgentProfile? agent = null, Template template = Template.Writing, string? sourceName = null, bool concise = false, AgentStep? step = null, int maxCharacters = MaxCharacters)
     {
         if (sourceName != null && (agent is { AllowDocuments: false } || string.IsNullOrWhiteSpace(sourceName)
             || sourceName.IndexOfAny(['/', '\\', ':']) >= 0 || sourceName.Any(char.IsControl)))
             throw new ArgumentException("Invalid document source.");
         Template = template;
         SourceName = sourceName;
-        if (string.IsNullOrWhiteSpace(text) || text.Length > MaxCharacters ||
+        var textLimit = step != null && connection.Target.Provider == Provider.Numes
+            ? Math.Clamp(maxCharacters, MaxCharacters, FolderHelperLimits.Numes.MaxContextBytes)
+            : MaxCharacters;
+        if (string.IsNullOrWhiteSpace(text) || text.Length > textLimit ||
             !connection.Target.IsSupported || agent is { Enabled: false } ||
             (agent != null && (agent.Target != connection.Target ||
              AgentProfile.Validate(agent.Name, agent.Description, agent.Instructions, agent.Target) != null)))

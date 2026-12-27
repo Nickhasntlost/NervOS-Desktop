@@ -40,8 +40,9 @@ internal sealed partial class TaskManager
                             ? "Connect your Numes API key in Settings before running Folder Helper with Numes."
                             : "Choose a currently verified local Ollama model or connected Numes model."));
             if (toolManager.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderList) == ToolPermission.Denied ||
+                toolManager.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderSearch) == ToolPermission.Denied ||
                 toolManager.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderRead) == ToolPermission.Denied)
-                return Task.FromResult(new Reply(Failure.AccessDenied, "Allow both Folder Helper read-only tools before approving this run."));
+                return Task.FromResult(new Reply(Failure.AccessDenied, "Allow all Folder Helper read-only tools before approving this run."));
 
             var prompt = FolderHelperProtocol.SystemPrompt;
             Review review;
@@ -106,6 +107,7 @@ internal sealed partial class TaskManager
             var denied = models.Authorize(review.Connection, out key);
             if (denied != Failure.None) return new(denied);
             if (toolManager.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderList) == ToolPermission.Denied ||
+                toolManager.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderSearch) == ToolPermission.Denied ||
                 toolManager.Permission(ToolAgent.FolderHelper, ToolRegistry.FolderRead) == ToolPermission.Denied)
                 return new(Failure.AccessDenied);
 
@@ -141,7 +143,7 @@ internal sealed partial class TaskManager
     {
         lock (state.Gate)
             return !state.Stopping && !work.Stop.IsCancellationRequested && activeFolderHelper == work &&
-                (toolId == ToolRegistry.FolderList || toolId == ToolRegistry.FolderRead) &&
+                toolId is ToolRegistry.FolderList or ToolRegistry.FolderSearch or ToolRegistry.FolderRead &&
                 toolManager.Permission(ToolAgent.FolderHelper, toolId) != ToolPermission.Denied;
     }
 
