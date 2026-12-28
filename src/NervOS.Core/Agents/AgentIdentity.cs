@@ -32,7 +32,7 @@ public static class AgentKeys
 public enum AgentOrigin { Native, Connected }
 public enum AgentRuntime { Model, FileOrganizer, Companion }
 public enum Readiness { Ready, NeedsSetup, Disabled, Offline }
-public enum AgentAction { Run, Chat, Edit, Duplicate, Remove, Toggle, Queue, Automation, ExternalTools }
+public enum AgentAction { Run, Chat, Edit, Duplicate, Remove, Toggle, Queue, ExternalTools }
 
 public sealed record AgentIdentity(string Id, string Name, AgentOrigin Origin, AgentRuntime Runtime,
     Template? Template, AgentProfile? Profile)
@@ -51,7 +51,6 @@ public sealed record AgentRegistration(AgentIdentity Identity, Destination? Mode
     public string? Unavailable(AgentAction action) => action switch
     {
         _ when Identity.Connected && action != AgentAction.Run => "Managed by the other app",
-        AgentAction.Automation => "No schedules",
         AgentAction.Remove or AgentAction.Toggle or AgentAction.Edit when Identity.Profile == null => "Built-in agent",
         AgentAction.Chat or AgentAction.Queue or AgentAction.Duplicate or AgentAction.ExternalTools when Identity.Organizer =>
             "File Organizer only moves selected files",

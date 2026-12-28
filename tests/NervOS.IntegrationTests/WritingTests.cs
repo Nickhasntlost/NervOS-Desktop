@@ -281,6 +281,7 @@ public sealed class WritingTests : IDisposable
         Assert.Equal(7, view.Timeline.Split('\n').Length);
         Assert.Contains("Queued", view.Timeline);
         Assert.Contains("Completed", view.Timeline);
+        Assert.DoesNotContain("Attempt", view.Timeline);
     }
 
     [Fact]

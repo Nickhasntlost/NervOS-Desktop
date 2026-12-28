@@ -33,7 +33,7 @@ public sealed partial class WritingViewModel
         get => externalAgent;
         set
         {
-            if (value == null || externalAgent == value || Busy) return;
+            if (value == null || externalAgent == value || !ToolsIdle) return;
             externalAgent = value;
             ResetFields();
             Refresh();
@@ -46,7 +46,7 @@ public sealed partial class WritingViewModel
     public McpConnection? Server => session.Mcp.ConnectedServer;
     public bool HasServer => Server != null;
     public bool NeedsServer => !HasServer;
-    public bool CanConnectServer => Idle && !LocalOnly && !ChangingPrivacy;
+    public bool CanConnectServer => !ContactingServer && !LocalOnly && !ChangingPrivacy;
     public string ServerMessage { get; private set; } = "";
     public string FieldMessage { get; private set; } = "";
     public string ServerSummary => Server is { } s ?
@@ -58,7 +58,7 @@ public sealed partial class WritingViewModel
     public string ExternalMode => ExternalBlocked ? "External tools are off in this agent’s Advanced settings." : externalAgent.Agent?.Enabled == false ? "Enable this agent to use tools." :
         ExternalAccess ? "Ask before each call" : "External tools blocked";
     public string ExternalAction => ExternalAccess ? "Block for this agent" : "Ask every time";
-    public bool CanSetExternal => Idle && !ExternalBlocked && externalAgent.Agent?.Enabled != false && !LocalOnly;
+    public bool CanSetExternal => ToolsIdle && !ExternalBlocked && externalAgent.Agent?.Enabled != false && !LocalOnly;
     public bool CanReviewCall => CanSetExternal && HasExternalTool && HasServer && !WaitingForTool && ExternalAccess;
     public bool ShowExternalLink => PendingTool?.IsExternal ?? session.Tools.Decisions.FirstOrDefault()?.ToolId == ToolRegistry.External;
     public IReadOnlyList<ExternalField> ExternalFields { get; private set; } = [];
@@ -114,7 +114,7 @@ public sealed partial class WritingViewModel
             Refresh();
             return;
         }
-        Busy = ContactingServer = true;
+        ContactingServer = true;
         ServerMessage = "Checking the server and listing its tools…";
         Refresh();
         try
@@ -130,7 +130,7 @@ public sealed partial class WritingViewModel
             }
             else ServerMessage = "Couldn’t load tools. Check the server, address and protocol. Only local Streamable HTTP servers without sign-in are supported.";
         }
-        finally { Busy = ContactingServer = false; Refresh(); }
+        finally { ContactingServer = false; Refresh(); }
     }
 
     public void DisconnectServer()
@@ -161,7 +161,7 @@ public sealed partial class WritingViewModel
 
     private async Task SendExternalAsync(ToolApproval request)
     {
-        Busy = CallingTool = true;
+        CallingTool = true;
         CenterMessage = "Checking the tool and waiting for a response…";
         Refresh();
         try
@@ -176,7 +176,7 @@ public sealed partial class WritingViewModel
                 _ => "Nothing sent to the tool. The connection, permission or tool changed. Reconnect and review again."
             };
         }
-        finally { Busy = CallingTool = false; Refresh(); }
+        finally { CallingTool = false; Refresh(); }
     }
 }
 

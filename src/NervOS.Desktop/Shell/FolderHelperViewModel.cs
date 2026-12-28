@@ -218,13 +218,13 @@ public sealed partial class WritingViewModel
     }
     public string FolderHelperFolderLabel => string.IsNullOrEmpty(folderHelperPath) ? "No folder selected" : Path.GetFileName(folderHelperPath.TrimEnd(Path.DirectorySeparatorChar));
     public bool FolderHelperActive => FolderHelperState.Active;
-    public bool FolderHelperEditable => !Busy && !FolderHelperActive;
+    public bool FolderHelperEditable => !FolderHelperSubmitting && !FolderHelperActive;
     public bool FolderHelperCanStart
     {
         get
         {
             SyncFolderHelperApproval();
-            return FolderHelperEditable && FolderHelperApprovedForChat &&
+            return FolderHelperEditable && !ConnectionBusy && FolderHelperApprovedForChat &&
                 !string.IsNullOrWhiteSpace(folderHelperPath) && FolderHelperProtocol.IsValidGoal(folderHelperGoal) &&
                 folderHelperModel != null &&
                 (folderHelperModel.Local || folderHelperModel.Provider == Provider.Numes && !session.Models.LocalOnly) &&
@@ -335,7 +335,7 @@ public sealed partial class WritingViewModel
             .Where(t => !string.IsNullOrWhiteSpace(t.FinalAnswer))
             .Select(t => new FolderHelperExchange(t.Question, t.FinalAnswer!))
             .ToArray();
-        Busy = true;
+        FolderHelperSubmitting = true;
         FolderHelperMessage = "Submitting your question to the queue…";
         Refresh();
         try
@@ -366,7 +366,7 @@ public sealed partial class WritingViewModel
         catch (StorageException) { FolderHelperMessage = Explain(Failure.Storage); }
         finally
         {
-            Busy = false;
+            FolderHelperSubmitting = false;
             Refresh();
         }
     }

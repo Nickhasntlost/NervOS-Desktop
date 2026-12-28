@@ -10,13 +10,13 @@ public sealed partial class WritingViewModel
     public int AgentCount => session.Registry.Instances.Count;
     public string OrganizerMessage { get; private set; } = "";
     public bool MovesAllowed => session.Tools.Permission(ToolAgent.Organizer, ToolRegistry.Organize) == ToolPermission.Ask;
-    public bool CanOrganize => Idle && MovesAllowed && !WaitingForTool;
+    public bool CanOrganize => ToolsIdle && MovesAllowed && !WaitingForTool;
     public bool CanRestore => session.Tools.CanUndo && CanOrganize;
     public string MoveSetting => MovesAllowed ? "Block file moves" : "Ask before each move";
     public string MoveStatus => MovesAllowed ? "Ask every time" : "File moves are blocked";
     public void ToggleMoves()
     {
-        if (Busy) return;
+        if (!ToolsIdle) return;
         var pending = PendingTool?.Agent.IsOrganizer == true;
         var mode = MovesAllowed ? ToolPermission.Denied : ToolPermission.Ask;
         if (session.Tools.SetPermission(ToolAgent.Organizer, ToolRegistry.Organize, mode))
@@ -27,7 +27,7 @@ public sealed partial class WritingViewModel
     public async Task<bool> PreviewMovesAsync(string[]? selection)
     {
         if (!CanOrganize) return false;
-        Busy = true;
+        ToolsBusy = true;
         OrganizerMessage = "Checking your selection…";
         Refresh();
         try
@@ -43,7 +43,7 @@ public sealed partial class WritingViewModel
             return true;
         }
         catch (DocumentException ex) { OrganizerMessage = ex.Message; return false; }
-        finally { Busy = false; Refresh(); }
+        finally { ToolsBusy = false; Refresh(); }
     }
 }
 

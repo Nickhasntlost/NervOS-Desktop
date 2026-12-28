@@ -78,7 +78,9 @@ public sealed partial class WritingViewModel
             {
                 var elapsed = (entry.Active ? DateTime.UtcNow : events[^1].AtUtc) - events[0].AtUtc;
                 Timeline = $"{entry.AgentName} · {elapsed.TotalSeconds:F1} seconds\n" +
-                    string.Join("\n", events.Select(e => $"{e.AtUtc.ToLocalTime():G} · {e.Stage}")) +
+                    string.Join("\n", events.Select(e => e.Attempt > 1
+                        ? $"{e.AtUtc.ToLocalTime():G} · {e.Stage} · Attempt {e.Attempt}"
+                        : $"{e.AtUtc.ToLocalTime():G} · {e.Stage}")) +
                     (entry.Failure == Failure.None ? "" : "\n" + Explain(entry.Failure)) + (entry.Stage == Stage.Interrupted ? "\nThis request may have reached the provider. Check before running again." : "");
             }
         }

@@ -56,7 +56,7 @@ public sealed partial class WritingViewModel
         public bool IsModel => !Organizer && Native;
         public bool HasOutputsSection => !Organizer;
         public bool CanChat => Registration.Unavailable(AgentAction.Chat) == null;
-        public string ChatHint => Registration.Unavailable(AgentAction.Chat) ?? "Review each message before sending.";
+        public string ChatHint => Registration.Unavailable(AgentAction.Chat) ?? "Does not remember earlier messages. Review each message before sending.";
         public string RunLabel => Offline ? "Reconnect" : Connected ? "Open connection" : Approval ? "Review request" : Step ? "Review step" :
             Card == null ? "Open organizer" : Card.Available ? "Run now" : Card.Action;
         public bool Installed => Registration.Identity.Profile?.Package != null;

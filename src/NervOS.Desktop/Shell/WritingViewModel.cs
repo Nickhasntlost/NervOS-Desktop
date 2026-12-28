@@ -44,7 +44,7 @@ public sealed partial class WritingViewModel(IAgentEngine session, ISignIn? sign
         get => draft;
         set
         {
-            if (draft == value || Busy) return;
+            if (draft == value || !DraftIdle) return;
             justSaved = null;
             draft = value;
             draftVersion++;
@@ -75,14 +75,30 @@ public sealed partial class WritingViewModel(IAgentEngine session, ISignIn? sign
     public bool SameProvider => session.Models.Connected && session.Models.Connection?.Target.Provider == Selected.Provider;
     public string Active => session.Models.Connected ? $"Connected  ·  {session.Models.Connection!.Target}" +
         (session.Models.Connection.Remember ? "  ·  Remembered" : "  ·  This session") : "No verified connection";
-    public bool Busy { get; private set; }
+    public bool CloudBusy { get; private set; }
+    public bool ResultsBusy { get; private set; }
+    public bool DraftBusy { get; private set; }
+    public bool ProfileBusy { get; private set; }
+    public bool ToolsBusy { get; private set; }
+    public bool FolderHelperSubmitting { get; private set; }
+    public bool ConnectionBusy => CloudBusy || Discovering;
+    public bool CloudIdle => !ConnectionBusy;
+    public bool LocalIdle => !ConnectionBusy;
+    public bool ResultsIdle => !ResultsBusy;
+    public bool CanDeleteResult => !ResultsBusy && !DraftBusy && !ConnectionBusy && !ProfileBusy;
+    public bool DraftIdle => !DraftBusy && !ProfileBusy;
+    public bool EditorIdle => !ProfileBusy && !DraftBusy && !ToolsBusy;
+    public bool ToolsIdle => !ToolsBusy && !CallingTool && !ProfileBusy;
+    public bool ApprovalIdle => !ToolsBusy && !CallingTool;
+    public bool ExternalIdle => ToolsIdle;
+    public bool Busy => ConnectionBusy || ResultsBusy || DraftBusy || ProfileBusy || ToolsBusy || ContactingServer || CallingTool || FolderHelperSubmitting;
     public bool Idle => !Busy;
     public bool Checking => check != null;
     public bool Sending => ActiveCount > 0;
     public string ReviewedText => review?.Text ?? "";
     public bool Reviewing => review != null;
     public bool Editing => !Comparing;
-    public bool CanSubmit => Reviewing && consent && Ready && Idle && !Full;
+    public bool CanSubmit => Reviewing && consent && Ready && DraftIdle && !ConnectionBusy && !ResultsBusy && !Full;
     public string Instructions => review?.Prompt ?? current.Agent?.Instructions ?? current.Template.InstructionsFor(Concise);
     public string ConnectionMessage { get; private set; } = "";
     public string Message { get; private set; } = "";
@@ -167,9 +183,9 @@ public sealed partial class WritingViewModel(IAgentEngine session, ISignIn? sign
 
     public async Task ConnectAsync(string? key, bool remember)
     {
-        if (Busy) return;
+        if (ConnectionBusy) return;
         DiscardReview();
-        Busy = true;
+        CloudBusy = true;
         check = new CancellationTokenSource();
         ConnectionMessage = "Checking model access…";
         Refresh();
@@ -188,15 +204,15 @@ public sealed partial class WritingViewModel(IAgentEngine session, ISignIn? sign
         {
             check.Dispose();
             check = null;
-            Busy = false;
+            CloudBusy = false;
             Refresh();
         }
     }
 
     public async Task DisconnectAsync()
     {
-        if (Busy) return;
-        Busy = true;
+        if (ConnectionBusy) return;
+        CloudBusy = true;
         DiscardReview();
         Refresh();
         try
@@ -206,7 +222,7 @@ public sealed partial class WritingViewModel(IAgentEngine session, ISignIn? sign
         }
         catch (CredentialException) { ConnectionMessage = Explain(Failure.Credentials); }
         catch (StorageException) { ConnectionMessage = Explain(Failure.Storage); }
-        finally { Busy = false; Refresh(); }
+        finally { CloudBusy = false; Refresh(); }
     }
 
     private void DiscardReview()
@@ -218,7 +234,7 @@ public sealed partial class WritingViewModel(IAgentEngine session, ISignIn? sign
 
     public void Prepare()
     {
-        if (Busy) return;
+        if (!DraftIdle || ConnectionBusy) return;
         DiscardReview();
         if (HasDocument && !AcceptsDocuments)
         {
@@ -260,10 +276,10 @@ public sealed partial class WritingViewModel(IAgentEngine session, ISignIn? sign
         var generation = ++draftVersion;
         review = null;
         consent = false;
-        Busy = true;
+        DraftBusy = true;
         Refresh();
         var admission = await Task.Run(() => new { Completion = session.Tasks.SubmitAsync(submitted, input, approved) });
-        Busy = false;
+        DraftBusy = false;
         if (admission.Completion.IsCompletedSuccessfully && admission.Completion.Result.TaskId == null)
         {
             Message = Explain(admission.Completion.Result.Failure);
@@ -310,7 +326,7 @@ public sealed partial class WritingViewModel(IAgentEngine session, ISignIn? sign
     public sealed record Turn(string Question, string Answer);
     public IReadOnlyList<Turn> Conversation { get; private set; } = [];
     public bool ChatPending { get; private set; }
-    public bool ChatReady => !ChatPending && Idle && !Unsaved;
+    public bool ChatReady => !ChatPending && DraftIdle && !ConnectionBusy && !ResultsBusy && !Unsaved;
 
     public async Task SendChatAsync()
     {
@@ -370,7 +386,7 @@ public sealed partial class WritingViewModel(IAgentEngine session, ISignIn? sign
 
     private int readVersion;
     private Entry? failedRead;
-    public bool CanRetryRead => failedRead != null && Idle;
+    public bool CanRetryRead => failedRead != null && ResultsIdle;
     public Task RetryReadAsync() => failedRead is { } entry ? OpenAsync(entry) : Task.CompletedTask;
 
     public void CloseResult()
@@ -385,13 +401,13 @@ public sealed partial class WritingViewModel(IAgentEngine session, ISignIn? sign
     public async Task OpenAsync(Entry entry)
     {
         if (!entry.HasResult) { CloseResult(); return; }
-        if (Busy) return;
+        if (ResultsBusy) return;
         var version = ++readVersion;
         failedRead = null;
         Opened = null;
         SavedText = "";
         HistoryMessage = "";
-        Busy = true;
+        ResultsBusy = true;
         Refresh();
         try
         {
@@ -407,13 +423,13 @@ public sealed partial class WritingViewModel(IAgentEngine session, ISignIn? sign
             failedRead = entry;
             HistoryMessage = "Couldn’t open the saved result. Check local storage and try again.";
         }
-        finally { Busy = false; Refresh(); }
+        finally { ResultsBusy = false; Refresh(); }
     }
 
     public async Task DeleteAsync(Entry entry, bool history, bool confirmed)
     {
-        if (!confirmed || Busy) return;
-        Busy = true;
+        if (!confirmed || !CanDeleteResult) return;
+        ResultsBusy = true;
         Refresh();
         try
         {
@@ -423,7 +439,7 @@ public sealed partial class WritingViewModel(IAgentEngine session, ISignIn? sign
             await Reload();
         }
         catch (StorageException) { HistoryMessage = "Couldn’t delete this item. Check storage and try again."; }
-        finally { Busy = false; Refresh(); }
+        finally { ResultsBusy = false; Refresh(); }
     }
 
     public static string Explain(Failure failure) => failure switch

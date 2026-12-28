@@ -10,13 +10,6 @@ namespace NervOS.Desktop.Shell;
 
 public partial class MainWindow
 {
-    private void SizeManager(object sender, SizeChangedEventArgs e)
-    {
-        var wide = e.NewSize.Width >= 690;
-        Resources["ResourceColumn"] = wide ? new GridLength(.65, GridUnitType.Star) : new GridLength(0);
-        Resources["ResourceVisibility"] = wide ? Visibility.Visible : Visibility.Collapsed;
-    }
-
     private void OpenManager(object sender, RoutedEventArgs e) => SwitchPanel(ManagerPanel);
 
     private void RefreshManager()
@@ -152,10 +145,9 @@ public partial class MainWindow
         var outputId = row.Outputs.FirstOrDefault()?.Id;
         if (!ProfilePanel.IsVisible) Item("Agent profile", () => ShowProfile(row));
         Item(row.RunLabel, () => RunManaged(row));
-        Item("Open chat", () => OpenChat(row), row.Registration.Unavailable(AgentAction.Chat));
+        Item("Ask quick question", () => OpenChat(row), row.Registration.Unavailable(AgentAction.Chat));
         Item("View current task", () => ViewCurrent(row), row.Snapshot.CannotInspect);
         Item("Cancel task", () => { if (taskId is Guid id && row.Tasks.Any(t => t.Id == id && t.CanCancel)) _ = Writing.CancelAsync(id); }, row.Connected && !row.Registration.Identity.SupportsCancel ? "Unsupported by this app" : row.Snapshot.CannotCancel);
-        Item("Disable automation", null, row.Registration.Unavailable(AgentAction.Automation));
         if (row.Registration.Unavailable(AgentAction.Queue) == null)
         {
             Item(row.PauseLabel, () => Writing.TogglePause(row));

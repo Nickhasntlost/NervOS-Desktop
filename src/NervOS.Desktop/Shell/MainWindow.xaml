@@ -165,7 +165,7 @@
                         </Border>
                         <TextBlock Style="{StaticResource Heading}" Text="Welcome to NervOS" />
                         <TextBlock Text="{Binding Writing.HomeGuidance}" />
-                        <TextBlock Margin="0,10" Text="Ollama needs an installed local model with cloud disabled. OpenAI and Gemini require a key and may charge for approved requests." />
+                        <TextBlock Margin="0,10" Text="Ollama needs an installed local model with cloud disabled. OpenAI, Gemini and Numes require a key and cloud requests may incur charges." />
                         <WrapPanel>
                             <Button x:Name="SampleButton" Command="{Binding ToggleSample}" Margin="0,8,8,0">
                                 <Button.Style>
@@ -389,7 +389,7 @@
         </TabItem>
         <TabItem Grid.Row="1" x:Name="MyAgents" Header="My Agents" Tag="&#xE77B;" AutomationProperties.Name="My Agents">
             <StackPanel DataContext="{Binding Writing}">
-                <StackPanel x:Name="ManagerPanel" Visibility="Collapsed" SizeChanged="SizeManager">
+                <StackPanel x:Name="ManagerPanel" Visibility="Collapsed">
                     <DockPanel>
                         <Button Content="System Monitor →" Click="OpenMonitor" x:Name="MonitorLink" Style="{StaticResource Primary}" DockPanel.Dock="Right" />
                         <TextBlock Text="AI Agent Task Manager" Style="{StaticResource Title}" />
@@ -400,20 +400,18 @@
                     <Border Style="{StaticResource Card}" Padding="8">
                         <StackPanel>
                             <Grid Margin="10,6,10,10">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="2.6*" /><ColumnDefinition Width="1.6*" /><ColumnDefinition Width="1.5*" /><ColumnDefinition Width="{DynamicResource ResourceColumn}" /><ColumnDefinition Width="{DynamicResource ResourceColumn}" /><ColumnDefinition Width="1.45*" /><ColumnDefinition Width="48" /></Grid.ColumnDefinitions>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="2.8*" /><ColumnDefinition Width="1.6*" /><ColumnDefinition Width="1.6*" /><ColumnDefinition Width="1.45*" /><ColumnDefinition Width="48" /></Grid.ColumnDefinitions>
                                 <TextBlock Text="Agent" Grid.Column="0" Style="{StaticResource Strong}" />
                                 <TextBlock Text="Availability" Grid.Column="1" Style="{StaticResource Strong}" />
                                 <TextBlock Text="Work" Grid.Column="2" Style="{StaticResource Strong}" />
-                                <TextBlock Visibility="{DynamicResource ResourceVisibility}" Text="CPU" Grid.Column="3" Style="{StaticResource Strong}" />
-                                <TextBlock Visibility="{DynamicResource ResourceVisibility}" Text="RAM" Grid.Column="4" Style="{StaticResource Strong}" />
-                                <TextBlock Text="Est. today" Grid.Column="5" Style="{StaticResource Strong}" />
+                                <TextBlock Text="Est. today" Grid.Column="3" Style="{StaticResource Strong}" />
                             </Grid>
                             <ItemsControl x:Name="ManagerRows">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Background="Transparent" MouseRightButtonUp="AgentContext" PreviewKeyDown="RowKeys" Padding="10,6">
                                             <Grid>
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="2.6*" /><ColumnDefinition Width="1.6*" /><ColumnDefinition Width="1.5*" /><ColumnDefinition Width="{DynamicResource ResourceColumn}" /><ColumnDefinition Width="{DynamicResource ResourceColumn}" /><ColumnDefinition Width="1.45*" /><ColumnDefinition Width="48" /></Grid.ColumnDefinitions>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="2.8*" /><ColumnDefinition Width="1.6*" /><ColumnDefinition Width="1.6*" /><ColumnDefinition Width="1.45*" /><ColumnDefinition Width="48" /></Grid.ColumnDefinitions>
                                                 <Button Click="OpenProfile" Tag="Profile" Style="{StaticResource LinkButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,4" AutomationProperties.Name="{Binding Name}">
                                                     <StackPanel Margin="0,0,6,0">
                                                         <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Link}" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -437,10 +435,8 @@
                                                     </Border.Style>
                                                     <TextBlock Text="{Binding State}" Foreground="{DynamicResource Ink}" FontSize="13" />
                                                 </Border>
-                                                <TextBlock Visibility="{DynamicResource ResourceVisibility}" Grid.Column="3" Text="—" VerticalAlignment="Center" Style="{StaticResource Body}" />
-                                                <TextBlock Visibility="{DynamicResource ResourceVisibility}" Grid.Column="4" Text="—" VerticalAlignment="Center" Style="{StaticResource Body}" />
-                                                <TextBlock Grid.Column="5" Text="{Binding CostToday}" Style="{StaticResource Body}" VerticalAlignment="Center" />
-                                                <Button Content="•••" Grid.Column="6" Click="AgentMenu" ToolTip="Agent actions" AutomationProperties.Name="{Binding Name,StringFormat='Actions for {0}'}" Padding="7,3" HorizontalAlignment="Right" />
+                                                <TextBlock Grid.Column="3" Text="{Binding CostToday}" Style="{StaticResource Body}" VerticalAlignment="Center" />
+                                                <Button Content="•••" Grid.Column="4" Click="AgentMenu" ToolTip="Agent actions" AutomationProperties.Name="{Binding Name,StringFormat='Actions for {0}'}" Padding="7,3" HorizontalAlignment="Right" />
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
@@ -468,7 +464,7 @@
                     <WrapPanel Margin="0,0,0,8">
                         <Button Click="ProfileRun" Content="{Binding RunLabel}" Style="{StaticResource Primary}" Margin="0,8,8,0" />
                         <Button Content="{Binding DisconnectLabel}" Click="DisconnectApp" Visibility="{Binding Connected,Converter={StaticResource Show}}" Style="{StaticResource Compact}" />
-                        <Button Content="Chat" Visibility="{Binding IsModel,Converter={StaticResource Show}}" Click="ProfileChat" x:Name="ChatLink" IsEnabled="{Binding CanChat}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding ChatHint}" Style="{StaticResource Compact}" />
+                        <Button Content="Quick question" Visibility="{Binding IsModel,Converter={StaticResource Show}}" Click="ProfileChat" x:Name="ChatLink" IsEnabled="{Binding CanChat}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding ChatHint}" Style="{StaticResource Compact}" />
                         <Button Content="Tools and permissions" Click="ProfileTools" Visibility="{Binding Native,Converter={StaticResource Show}}" Style="{StaticResource Compact}" />
                         <Button x:Name="VersionsLink" Click="OpenVersions" Content="Versions" Visibility="{Binding Installed,Converter={StaticResource Show}}" Style="{StaticResource Compact}" />
                         <Button Click="ExportPackage" Content="Export package" Visibility="{Binding Custom,Converter={StaticResource Show}}" Style="{StaticResource Compact}" />
@@ -643,13 +639,13 @@
                 </StackPanel>
                 <StackPanel x:Name="ChatPanel" Visibility="Collapsed">
                     <Button Content="← Task Manager" Click="OpenManager" Style="{StaticResource LinkButton}" />
-                    <TextBlock Text="{Binding AgentTitle, StringFormat='Chat   ·   {0}'}" Style="{StaticResource Title}" />
-                    <TextBlock Text="Only the message you review goes to the agent. The last five exchanges appear here until you leave. Replies are saved in Results." Margin="0,0,0,12" />
+                    <TextBlock Text="{Binding AgentTitle, StringFormat='Quick question   ·   {0}'}" Style="{StaticResource Title}" />
+                    <TextBlock Text="Does not remember earlier messages. Only the message you review goes to the agent. The last five exchanges appear here until you leave. Replies are saved in Results." Margin="0,0,0,12" />
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="{Binding DestinationLabel}" Style="{StaticResource Strong}" />
                             <TextBlock Text="{Binding QueueHoldNote}" Style="{StaticResource Optional}" />
-                            <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding BuiltInTarget}" Visibility="{Binding BuiltIn, Converter={StaticResource Show}}" AutomationProperties.Name="Chat model" IsEnabled="{Binding ChatReady}" Margin="0,8" />
+                            <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding BuiltInTarget}" Visibility="{Binding BuiltIn, Converter={StaticResource Show}}" AutomationProperties.Name="Quick question model" IsEnabled="{Binding ChatReady}" Margin="0,8" />
                             <TextBlock Text="Your message" Margin="0,8,0,4" />
                             <TextBox x:Name="ChatInput" AutomationProperties.Name="Your message" IsEnabled="{Binding ChatReady}" Text="{Binding Draft,UpdateSourceTrigger=PropertyChanged}" />
                             <WrapPanel>
@@ -925,7 +921,7 @@
                             <TextBlock Style="{StaticResource Heading}" Text="Permission to move files" />
                             <TextBlock Style="{StaticResource Strong}" Text="{Binding MoveStatus}" AutomationProperties.LiveSetting="Polite" />
                             <TextBlock Text="Blocking cancels a pending move. This setting resets to Ask every time after sleep or exit." />
-                            <Button x:Name="MovePermission" Content="{Binding MoveSetting}" Style="{StaticResource Compact}" Click="ToggleMoves" IsEnabled="{Binding Idle}" />
+                            <Button x:Name="MovePermission" Content="{Binding MoveSetting}" Style="{StaticResource Compact}" Click="ToggleMoves" IsEnabled="{Binding ToolsIdle}" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -957,7 +953,7 @@
                             <TextBlock Text="{Binding ServerMessage}" Style="{StaticResource Optional}" AutomationProperties.LiveSetting="Polite" />
                         </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource Card}" Visibility="{Binding HasExternalTool, Converter={StaticResource Show}}" IsEnabled="{Binding Idle}">
+                    <Border Style="{StaticResource Card}" Visibility="{Binding HasExternalTool, Converter={StaticResource Show}}" IsEnabled="{Binding ExternalIdle}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource Heading}" Text="2    Choose an agent and tool" />
                             <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding ExternalAgent}" AutomationProperties.Name="Agent for external tools" Padding="8" />
@@ -997,7 +993,7 @@
                     <TextBlock Text="{Binding ToolOwner}" Style="{StaticResource Heading}" />
                     <TextBlock Text="These read-only tools run on this PC without a model. Folder Helper is a separate, explicitly approved local Ollama exception; it cannot change files or use your task draft." Margin="0,0,0,16" TextWrapping="Wrap" />
                     <Button Content="Open Folder Helper" Click="OpenFolderHelper" Style="{StaticResource Primary}" Margin="0,0,0,12" />
-                    <Border Style="{StaticResource Card}" IsEnabled="{Binding Idle}">
+                    <Border Style="{StaticResource Card}" IsEnabled="{Binding ToolsIdle}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource Heading}" Text="Local tool" />
                             <ComboBox x:Name="ToolPicker" ItemsSource="{Binding Tools}" SelectedItem="{Binding SelectedTool}" DisplayMemberPath="Name" AutomationProperties.Name="Local tool" Padding="9" />
@@ -1276,7 +1272,7 @@
                 <StackPanel x:Name="TaskPanel" Visibility="Collapsed">
                     <Button Content="← My Agents" Click="DirectoryBack" Style="{StaticResource LinkButton}" />
                     <TextBlock Text="{Binding AgentTitle}" Style="{StaticResource Title}" Visibility="{Binding TaskVisible, Converter={StaticResource Show}}" />
-                    <Border TextBox.TextChanged="RecheckPackage" ComboBox.SelectionChanged="RecheckPackage" CheckBox.Checked="RecheckPackage" CheckBox.Unchecked="RecheckPackage" Style="{StaticResource Card}" Visibility="{Binding ShowEditor, Converter={StaticResource Show}}" IsEnabled="{Binding Idle}">
+                    <Border TextBox.TextChanged="RecheckPackage" ComboBox.SelectionChanged="RecheckPackage" CheckBox.Checked="RecheckPackage" CheckBox.Unchecked="RecheckPackage" Style="{StaticResource Card}" Visibility="{Binding ShowEditor, Converter={StaticResource Show}}" IsEnabled="{Binding EditorIdle}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource Heading}" Text="{Binding EditorTitle}" />
                             <TextBlock Text="{Binding PackageSource}" Style="{StaticResource Optional}" Foreground="{DynamicResource Link}" Margin="0,5,0,0" />
@@ -1393,7 +1389,7 @@
                             <TextBlock Text="{Binding QueueHoldNote}" Style="{StaticResource Optional}" />
                             <TextBlock Text="{Binding DestinationLabel}" Margin="0,12,0,0" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
                             <StackPanel Visibility="{Binding Editing, Converter={StaticResource Show}}">
-                                <Border AllowDrop="True" PreviewDragOver="DocumentDrag" PreviewDrop="DocumentDrop" CornerRadius="8" Margin="0,12,0,0" Background="{DynamicResource Hover}" Padding="12,4,12,12" IsEnabled="{Binding Idle}">
+                                <Border AllowDrop="True" PreviewDragOver="DocumentDrag" PreviewDrop="DocumentDrop" CornerRadius="8" Margin="0,12,0,0" Background="{DynamicResource Hover}" Padding="12,4,12,12" IsEnabled="{Binding DraftIdle}">
                                     <Border.Style>
                                         <Style TargetType="Border">
                                             <Style.Triggers>
@@ -1417,8 +1413,8 @@
                                     </StackPanel>
                                 </Border>
                                 <TextBlock Margin="0,12,0,6" Text="{Binding DraftLabel}" />
-                                <TextBox AllowDrop="True" PreviewDragOver="DocumentDrag" PreviewDrop="DocumentDrop" AutomationProperties.Name="Paragraph" Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding Idle}" />
-                                <WrapPanel IsEnabled="{Binding Idle}">
+                                <TextBox AllowDrop="True" PreviewDragOver="DocumentDrag" PreviewDrop="DocumentDrop" AutomationProperties.Name="Paragraph" Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding DraftIdle}" />
+                                <WrapPanel IsEnabled="{Binding DraftIdle}">
                                     <Button Style="{StaticResource Primary}" Content="Review request" Click="Prepare" Margin="0,14,10,0" />
                                     <Button Content="Plugins" Click="OpenPlugins" Margin="0,14,10,0" />
                                     <Button Content="Connection settings" Click="SettingsClick" Margin="0,14,0,0" />
@@ -1428,7 +1424,7 @@
                                         <TextBlock Text="Suggested workflow" Style="{StaticResource Strong}" />
                                         <TextBlock Text="{Binding PlanSummary}" Foreground="{DynamicResource Link}" Margin="0,5" />
                                         <TextBlock Text="Keep your draft and work through three separate requests. Review each result before sending it to the next step." />
-                                        <Button x:Name="StartRun" Content="Preview steps" Click="StartSteps" Style="{StaticResource Compact}" IsEnabled="{Binding Idle}" />
+                                        <Button x:Name="StartRun" Content="Preview steps" Click="StartSteps" Style="{StaticResource Compact}" IsEnabled="{Binding DraftIdle}" />
                                         <Expander x:Name="Builder" Header="Build your own workflow" Foreground="{DynamicResource Ink}" Margin="0,12,0,0" IsEnabled="{Binding Managing}">
                                             <StackPanel>
                                                 <TextBlock Text="Edit these examples or write your own 2–5 steps. Each step uses only the input shown for it. NervOS keeps your plan in memory until sleep or exit." Margin="0,10,0,4" />
@@ -1505,7 +1501,7 @@
                                         <Button Content="Copy output" Click="Copy" Tag="Output" />
                                     </StackPanel>
                                 </Grid>
-                                <WrapPanel IsEnabled="{Binding Idle}">
+                                <WrapPanel IsEnabled="{Binding DraftIdle}">
                                     <Button Content="Export…" Click="Export" Tag="Output" Margin="0,10,10,0" />
                                     <Button Content="Finish" Click="Clear" Margin="0,10,0,0" />
                                 </WrapPanel>
@@ -1523,7 +1519,7 @@
                 <Border x:Name="ApprovalPanel" Style="{StaticResource Card}" Visibility="{Binding CenterOpen, Converter={StaticResource Show}}" Margin="0,0,0,16">
                     <StackPanel>
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="Close" Style="{StaticResource LinkButton}" Click="CloseCenter" IsEnabled="{Binding Idle}" />
+                            <Button DockPanel.Dock="Right" Content="Close" Style="{StaticResource LinkButton}" Click="CloseCenter" IsEnabled="{Binding ApprovalIdle}" />
                             <TextBlock Style="{StaticResource Heading}" Text="Approval Center" />
                         </DockPanel>
                         <TextBlock Text="Review tool requests here. Model requests have a separate review." />
@@ -1535,7 +1531,7 @@
                                 <TextBlock Text="{Binding Tool.Effect}" />
                                 <TextBlock Text="{Binding Scope}" Style="{StaticResource Strong}" Margin="0,8,0,6" />
                                 <TextBox IsReadOnly="True" Text="{Binding Preview, Mode=OneWay}" AutomationProperties.Name="Exact tool input" Visibility="{Binding DataContext.ShowPreview, ElementName=ApprovalPanel, Converter={StaticResource Show}}" />
-                                <WrapPanel Margin="0,12,0,8" IsEnabled="{Binding DataContext.Idle, ElementName=ApprovalPanel}">
+                                <WrapPanel Margin="0,12,0,8" IsEnabled="{Binding DataContext.ApprovalIdle, ElementName=ApprovalPanel}">
                                     <Button x:Name="DenyTool" Content="{Binding CancelLabel}" Click="DecideTool" Margin="0,0,10,0" />
                                     <Button x:Name="ApproveTool" Content="{Binding ApproveLabel}" Style="{StaticResource Primary}" Click="DecideTool" />
                                 </WrapPanel>
@@ -1552,8 +1548,8 @@
                             <TextBlock Text="Return the last batch of files. Created folders stay in place." Margin="0,8,0,0" />
                         </StackPanel>
                         <Button Content="Stop waiting and disconnect" Click="DisconnectServer" Visibility="{Binding CallingTool, Converter={StaticResource Show}}" Style="{StaticResource Compact}" />
-                        <Button Content="Back to external tools" Click="OpenExternal" Visibility="{Binding ShowExternalLink, Converter={StaticResource Show}}" Style="{StaticResource LinkButton}" IsEnabled="{Binding Idle}" />
-                        <Button Content="Back to File Organizer" Style="{StaticResource LinkButton}" Click="OpenOrganizer" Visibility="{Binding ShowOrganizerLink, Converter={StaticResource Show}}" IsEnabled="{Binding Idle}" />
+                        <Button Content="Back to external tools" Click="OpenExternal" Visibility="{Binding ShowExternalLink, Converter={StaticResource Show}}" Style="{StaticResource LinkButton}" IsEnabled="{Binding ApprovalIdle}" />
+                        <Button Content="Back to File Organizer" Style="{StaticResource LinkButton}" Click="OpenOrganizer" Visibility="{Binding ShowOrganizerLink, Converter={StaticResource Show}}" IsEnabled="{Binding ApprovalIdle}" />
                         <TextBlock Text="Recent tool decisions · this session" Visibility="{Binding HasDecisions, Converter={StaticResource Show}}" Style="{StaticResource Strong}" Margin="0,12,0,4" />
                         <TextBlock Text="No requests yet. Open an agent’s details and choose Tools and permissions." Visibility="{Binding NoToolActivity, Converter={StaticResource Show}}" />
                         <ItemsControl ItemsSource="{Binding RecentDecisions}">
@@ -1577,7 +1573,7 @@
                 <TextBlock Text="No tasks match these filters." Visibility="{Binding NoMatches, Converter={StaticResource Show}}" />
                 <TextBlock Style="{StaticResource Optional}" Text="{Binding HistoryMessage}" />
                 <TextBlock Text="No task activity" Visibility="{Binding EmptyHistory, Converter={StaticResource Show}}" />
-                <shell:HistoryList x:Name="TaskRows" SizeChanged="ActivitySize" Style="{StaticResource LongList}" ItemsSource="{Binding Filtered}" IsEnabled="{Binding Idle}">
+                <shell:HistoryList x:Name="TaskRows" SizeChanged="ActivitySize" Style="{StaticResource LongList}" ItemsSource="{Binding Filtered}" IsEnabled="{Binding ResultsIdle}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <DataTemplate.Resources>
@@ -1617,7 +1613,7 @@
                                         <Button Content="Timeline" Click="Inspect" Style="{StaticResource Compact}" />
                                         <Button Content="Cancel task" Click="CancelTask" Visibility="{Binding CanCancel, Converter={StaticResource Show}}" Style="{StaticResource Compact}" />
                                         <Button Content="{Binding RepeatLabel}" Click="RunAgain" Visibility="{Binding CanRepeat, Converter={StaticResource Show}}" Style="{StaticResource Compact}" />
-                                        <Button Content="Delete history" Click="Delete" Tag="History" Visibility="{Binding Finished, Converter={StaticResource Show}}" Style="{StaticResource Compact}" />
+                                        <Button Content="Delete history" Click="Delete" Tag="History" IsEnabled="{Binding DataContext.CanDeleteResult, ElementName=TaskRows}" Visibility="{Binding Finished, Converter={StaticResource Show}}" Style="{StaticResource Compact}" />
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -1671,7 +1667,7 @@
                     </WrapPanel>
                     <TextBlock Text="No results match. Clear filters to see all saved results." Visibility="{Binding NoResultsMatch, Converter={StaticResource Show}}" />
                     <DockPanel SizeChanged="ReaderSize" x:Name="Library">
-                        <shell:HistoryList Style="{StaticResource LongList}" x:Name="ResultList" ItemsSource="{Binding VisibleResults}" IsEnabled="{Binding Idle}">
+                        <shell:HistoryList Style="{StaticResource LongList}" x:Name="ResultList" ItemsSource="{Binding VisibleResults}" IsEnabled="{Binding ResultsIdle}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <DataTemplate.Resources>
@@ -1709,8 +1705,8 @@
                                     <TextBox Text="{Binding SavedText, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="{Binding OpenLabel}" MinHeight="190" MaxHeight="360" />
                                     <WrapPanel>
                                         <Button Content="{Binding CopyLabel}" Click="Copy" Tag="SavedText" Style="{StaticResource Compact}" />
-                                        <Button Content="Export…" ToolTip="Export TXT or Markdown" Click="Export" Tag="SavedText" IsEnabled="{Binding Idle}" Style="{StaticResource Compact}" />
-                                        <Button Content="Delete result" DataContext="{Binding Opened}" Click="Delete" Tag="Result" Style="{StaticResource Compact}" />
+                                        <Button Content="Export…" ToolTip="Export TXT or Markdown" Click="Export" Tag="SavedText" IsEnabled="{Binding ResultsIdle}" Style="{StaticResource Compact}" />
+                                        <Button Content="Delete result" DataContext="{Binding Opened}" Click="Delete" Tag="Result" IsEnabled="{Binding DataContext.CanDeleteResult, ElementName=ResultList}" Style="{StaticResource Compact}" />
                                     </WrapPanel>
                                 </StackPanel>
                             </StackPanel>
@@ -1809,7 +1805,7 @@
                         <TextBlock Text="Ollama" Style="{StaticResource Heading}" />
                         <TextBlock Text="{Binding LocalSummary}" Style="{StaticResource Strong}" />
                         <WrapPanel>
-                            <Button x:Name="CheckLocal" Content="Check Ollama" Click="Discover" IsEnabled="{Binding Idle}" Margin="0,14,0,0" />
+                            <Button x:Name="CheckLocal" Content="Check Ollama" Click="Discover" IsEnabled="{Binding LocalIdle}" Margin="0,14,0,0" />
                             <Button Content="Cancel discovery" Click="Cancel" Visibility="{Binding Discovering, Converter={StaticResource Show}}" Margin="10,14,0,0" />
                         </WrapPanel>
                         <TextBlock Text="{Binding LocalMessage}" Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite" />
@@ -1836,7 +1832,7 @@
                                 <Button Style="{StaticResource Primary}" Content="Test and connect" Click="TestConnection" Margin="0,14,10,0" />
                             </WrapPanel>
                         </StackPanel>
-                        <Button Content="Remove connection" Click="RemoveConnection" IsEnabled="{Binding Idle}" Visibility="{Binding HasConnection, Converter={StaticResource Show}}" Margin="0,14,0,0" />
+                        <Button Content="Remove connection" Click="RemoveConnection" IsEnabled="{Binding CloudIdle}" Visibility="{Binding HasConnection, Converter={StaticResource Show}}" Margin="0,14,0,0" />
                         <Button Content="Cancel check" Click="Cancel" Visibility="{Binding Checking, Converter={StaticResource Show}}" />
                         <TextBlock Text="{Binding ConnectionMessage}" AutomationProperties.LiveSetting="Polite" Margin="0,12,0,0" />
                         <Button Content="Return to My Agents" Click="StartWriting" Style="{StaticResource Compact}" />

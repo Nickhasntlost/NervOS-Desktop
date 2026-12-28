@@ -21,8 +21,8 @@ public sealed partial class WritingViewModel
     public bool AllowDocuments { get; set; }
     public bool AcceptsDocuments => current.Agent?.AllowDocuments ?? true;
     public bool LocalOnly => session.Models.LocalOnly;
-    public bool CloudAllowed => !LocalOnly && !ChangingPrivacy && Idle;
-    public string KeyLifetime => session.Models.Connection == null ? "Connect one OpenAI or Gemini model." :
+    public bool CloudAllowed => !LocalOnly && !ChangingPrivacy && CloudIdle;
+    public string KeyLifetime => session.Models.Connection == null ? "Connect one OpenAI, Gemini or Numes model." :
         session.Models.Connection.Remember ? "Key remembered with Windows user protection." :
         session.Models.Connected ? "Key available for this session only." : "Session key unavailable. Connect again to use cloud models.";
     public string PrivacyAction => LocalOnly ? "Allow cloud connections" : "Enable local-only mode";
@@ -30,7 +30,7 @@ public sealed partial class WritingViewModel
     public string LocalMessage { get; private set; } = "Start Ollama with cloud disabled, then check for installed text models.";
     public bool Discovering { get; private set; }
     public bool ChangingPrivacy { get; private set; }
-    public bool Managing => !Busy && !Comparing && !EditorOpen;
+    public bool Managing => !DraftBusy && !ProfileBusy && !Comparing && !EditorOpen;
     public bool EditorOpen { get; private set; }
     public bool TaskVisible => !EditorOpen || Unsaved;
     public bool ShowEditor => EditorOpen && !Unsaved;
@@ -205,9 +205,9 @@ public sealed partial class WritingViewModel
 
     public async Task DiscoverAsync()
     {
-        if (Busy) return;
+        if (ConnectionBusy) return;
         DiscardReview();
-        Busy = Discovering = true;
+        Discovering = true;
         check = new CancellationTokenSource();
         LocalMessage = "Checking local models…";
         Refresh();
@@ -224,7 +224,7 @@ public sealed partial class WritingViewModel
             check.Dispose();
             check = null;
             localChecked = true;
-            Busy = Discovering = false;
+            Discovering = false;
             Refresh();
         }
     }
@@ -266,12 +266,12 @@ public sealed partial class WritingViewModel
 
     public async Task SaveAsync()
     {
-        if (!EditorOpen || Busy) return;
+        if (!EditorOpen || !EditorIdle) return;
         var validation = AgentProfile.Validate(Name, Purpose, Prompt, EditorTarget);
         var settings = ReadOptions(out var error);
         validation ??= error;
         if (validation != null) { EditorMessage = validation; Refresh(); return; }
-        Busy = true;
+        ProfileBusy = true;
         Refresh();
         try
         {
@@ -297,14 +297,14 @@ public sealed partial class WritingViewModel
         catch (PackageException e) { EditorMessage = e.Message; }
         catch (ArgumentException e) { EditorMessage = e.Message; }
         catch (StorageException) { EditorMessage = "Couldn’t save this profile. Check storage and try again."; }
-        finally { Busy = false; Refresh(); }
+        finally { ProfileBusy = false; Refresh(); }
     }
 
     public async Task UpdateProfileAsync(bool remove)
     {
-        if (!Managing || current.Agent is not { } agent) return;
+        if (!Managing || ToolsBusy || current.Agent is not { } agent) return;
         DiscardReview();
-        Busy = true;
+        ProfileBusy = true;
         Refresh();
         try
         {
@@ -314,6 +314,6 @@ public sealed partial class WritingViewModel
             Message = remove ? "Agent removed. Previous results are still available." : "";
         }
         catch (StorageException) { Message = "Couldn’t update the profile. Check storage and try again."; }
-        finally { Busy = false; Refresh(); }
+        finally { ProfileBusy = false; Refresh(); }
     }
 }

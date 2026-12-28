@@ -34,7 +34,7 @@ public sealed partial class WritingViewModel
     public bool ShowPreview => PendingTool?.Preview.Length > 0;
     public bool CanConfigure => toolChoice.Agent == null || ToolRegistry.CanUse(toolChoice.Agent, SelectedTool);
     private ToolPermission Access => session.Tools.Permission(Owner, SelectedTool.Id);
-    public bool CanRequest => Idle && CanConfigure && !WaitingForTool && Access != ToolPermission.Denied;
+    public bool CanRequest => ToolsIdle && CanConfigure && !WaitingForTool && Access != ToolPermission.Denied;
     public bool PatchTool => SelectedTool.Id == ToolRegistry.Patch;
     public string ImportNotice => PatchTool
         ? "Choose one local UTF-8 .diff or .patch file up to 20,000 characters. Choosing imports a private preview before approval."
@@ -67,7 +67,7 @@ public sealed partial class WritingViewModel
 
     public void SetAccess(ToolPermission permission)
     {
-        if (Busy) return;
+        if (!ToolsIdle) return;
         var before = PendingTool;
         var saved = session.Tools.SetPermission(Owner, SelectedTool.Id, permission);
         ToolMessage = !saved ? "Permission unavailable. Check the agent and tool." :
@@ -80,7 +80,7 @@ public sealed partial class WritingViewModel
         if (!CanRequest) return false;
         var owner = Owner;
         var tool = SelectedTool;
-        Busy = true;
+        ToolsBusy = true;
         ToolMessage = TextTool ? "Checking permission…" : "Importing the selected document locally…";
         Refresh();
         try
@@ -98,7 +98,7 @@ public sealed partial class WritingViewModel
             return true;
         }
         catch (DocumentException ex) { ToolMessage = ex.Message; return false; }
-        finally { Busy = false; Refresh(); }
+        finally { ToolsBusy = false; Refresh(); }
     }
 
     public bool CenterOpen { get; private set; }
@@ -128,7 +128,7 @@ public sealed partial class WritingViewModel
 
     public async Task DecideToolAsync(ToolApproval request, bool approve)
     {
-        if (Busy || PendingTool?.Id != request.Id) return;
+        if (!ApprovalIdle || PendingTool?.Id != request.Id) return;
         if (request.IsExternal && approve)
         {
             await SendExternalAsync(request);
@@ -136,7 +136,7 @@ public sealed partial class WritingViewModel
         }
         if (request.Agent.IsOrganizer && approve)
         {
-            Busy = true;
+            ToolsBusy = true;
             CenterMessage = "Moving files…";
             Refresh();
             try
@@ -151,7 +151,7 @@ public sealed partial class WritingViewModel
                     _ => "This preview expired. Choose the files again."
                 };
             }
-            finally { Busy = false; Refresh(); }
+            finally { ToolsBusy = false; Refresh(); }
             return;
         }
         var decision = session.Tools.Decide(request.Id, approve);

@@ -33,7 +33,7 @@ public sealed partial class WritingViewModel
             Refresh();
             return;
         }
-        Busy = true;
+        DraftBusy = true;
         Message = "Reading the selected document locally…";
         Refresh();
         try
@@ -45,12 +45,12 @@ public sealed partial class WritingViewModel
             Message = "Check the extracted text and reading order before review.";
         }
         catch (DocumentException e) { Message = e.Message; }
-        finally { Busy = false; Refresh(); }
+        finally { DraftBusy = false; Refresh(); }
     }
 
     public void RemoveDocument()
     {
-        if (Busy) return;
+        if (!DraftIdle) return;
         sourceName = null;
         draft = "";
         ResetReview();
@@ -62,11 +62,12 @@ public sealed partial class WritingViewModel
 
     public async Task<ExportState> ExportAsync(bool saved, string? path, Func<bool> confirm)
     {
-        if (Busy || path == null) return ExportState.Cancelled;
+        if ((saved ? !ResultsIdle : !DraftIdle) || path == null) return ExportState.Cancelled;
         var output = saved ? SavedText : Output;
         var entry = saved ? Opened : null;
         var owner = entry == null ? Key(current) : Key(entry);
-        Busy = true;
+        if (saved) ResultsBusy = true;
+        else DraftBusy = true;
         Refresh();
         try
         {
@@ -85,6 +86,11 @@ public sealed partial class WritingViewModel
             else Message = feedback;
             return result;
         }
-        finally { Busy = false; Refresh(); }
+        finally
+        {
+            if (saved) ResultsBusy = false;
+            else DraftBusy = false;
+            Refresh();
+        }
     }
 }
